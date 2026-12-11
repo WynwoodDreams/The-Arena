@@ -8,7 +8,7 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ success: false, message: "Use POST to report activity." });
   }
 
-  const hit = guard.check(req, { requireKey: true });
+  const hit = (!process.env.ARENA_ACCESS_KEY || !guard.keyOk(req)) ? { status: 401, body: { success: false, message: "Access key required." } } : null;
   if (hit) return guard.reject(res, hit);
 
   const cfg = activity.config();
