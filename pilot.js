@@ -1,0 +1,166 @@
+// Shared, side-effect-free interpretation of the Hermes pilot's existing text reports.
+(function (root) {
+  'use strict';
+  const zone = 'America/New_York';
+  const calendar = new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  });
+  const jobs = [
+    { id: 'infra', title: 'Infrastructure', icon: 'server', hour: 6, match: /infrastructure|infra check|vps health/i,
+      description: 'Hostinger resources, GitHub visibility and Vercel deployment status.' },
+    { id: 'web', title: 'Website checks', icon: 'globe', hour: 9, match: /website|site check|application test|uptime/i,
+      description: 'Homepage responses for the monitored sites. A successful response does not verify sign-in or features inside an app.' },
+    { id: 'code', title: 'Code checks', icon: 'code-xml', hour: 12, match: /code (?:check|review|test)|noon|12\s?pm|api and mission tests/i,
+      description: 'API and mission test results for the reviewed Arena commit.' },
+    { id: 'proposal', title: 'Improvement proposal', icon: 'lightbulb', hour: 15, match: /proposal|improvement|3\s?pm|approval required/i,
+      description: 'A suggested change for human review when there is enough evidence.' },
+    { id: 'daily', title: 'Daily report', icon: 'file-text', hour: 18, match: /daily (?:report|brief|summary)|end.of.day/i,
+      description: 'The day’s infrastructure, website, code and proposal findings, including any gaps in coverage.' }
+  ];
+  function eastern(date) {
+    const parts = Object.fromEntries(calendar.formatToParts(new Date(date)).map(p => [p.type, p.value]));
+    return { day: [parts.year, parts.month, parts.day].join('-'), minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+  }
+  function offsetDay(day, days) {
+    const d = new Date(day + 'T12:00Z');
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0,10);
+  }
+  const atHour = hour => (hour % 12 || 12) + ':00 ' + (hour < 12 ? 'AM' : 'PM');
+  function nextRun(job, now) {
+    return (now.minutes >= job.hour * 60 ? 'Tomorrow' : 'Today') + ' · ' + atHour(job.hour);
+  }
+  function overdue(job, row, now) {
+    // Give the scheduled task 15 minutes to report. Compare Miami calendar dates across DST.
+    const due = now.minutes >= job.hour * 60 + 15 ? now.day : offsetDay(now.day, -1);
+    return !row || eastern(row.created_at).day < due;
+  }
+  const isHermes = row => /\bhermes\b/i.test(row.agent);
+  function jobId(row) {
+    if (!isHermes(row)) return 'other';
+    const status = String(row.status || '').replace(/[_-]/g,' ');
+    const task = String(row.task || '');
+    const byStatus = jobs.find(job => job.match.test(status));
+    if (byStatus) return byStatus.id;
+    if (/^(?:MIASI )?daily (?:report|summary|brief)/i.test(task) || /Infrastructure:.*\|\| *Websites:/i.test(task)) return 'daily';
+    if (/^Arena [a-f0-9]+ \||API and mission tests/i.test(task)) return 'code';
+    if (/Hostinger data|GitHub visible|Vercel (?:success|error)/i.test(task)) return 'infra';
+    if (/: (?:HTTP \d{3}|connection failed)/i.test(task)) return 'web';
+    return jobs.find(job => job.match.test(task.slice(0,80)))?.id || 'other';
+  }
+
+  function severity(text) {
+    const clean = String(text || '')
+      .replace(/\b(?:0|no|zero) (?:checks? |tests? )?(?:failed|failures?|errors?|issues?|missing|approvals?)(?: (?:needed|required))?\b/gi,'')
+      .replace(/\b(?:failed|failures?|errors?|missing)\s*[:=]\s*0\b/gi,'');
+    if (/\b(fail(?:s|ed|ures?)?|error[s]?|offline|down|timed? ?out|unreachable|refused|unhealthy|cancelled|HTTP\s*[45]\d\d)\b/i.test(clean)) return 'failed';
+    if (/\b(missing|unavailable|not (?:yet )?(?:available|checked|reported|run|recorded|configured|verified|found|received)|unknown|skipped|no (?:verified |valid |recent |successful |matching )?(?:data|result|report|record|check|proposal|output|information)|could not|unable to|unverified|not enough data|n\/a)\b/i.test(clean)) return 'missing';
+    if (/\b(approval (?:required|needed|pending)|(?:awaiting|pending|requires?|needs?) (?:your |human )?approval)\b/i.test(clean)) return 'approval';
+    if (/\b(human verification required|warning|degraded|issues?|redirect|HTTP\s*3\d\d)\b/i.test(clean)) return 'review';
+    return 'reported';
+  }
+
+  const splitItems = text => String(text || '').split(/\s*\|\s*|\r?\n/).map(t => t.trim()).filter(Boolean);
+  function reportSections(task) {
+    const blocks = String(task || '').split(/\s*\|\|\s*|\n(?=(?:#+\s*)?(?:Infrastructure|Websites?|Noon|Code checks?|3\s?PM|Proposal|Costs?|Notes?|Human verification|Approvals?)\s*:)/i);
+    const sections = [];
+    for (const block of blocks) {
+      const line = block.trim().replace(/^#+\s*/, '');
+      if (!line || /^MIASI daily report(?: for)?(?:\s*[:·-]?\s*\d{4}-\d\d-\d\d)?\s*$/i.test(line)) continue;
+      const field = line.match(/^([^:\n|]{1,44}):\s*([\s\S]*)/);
+      const label = field?.[1] || 'Notes';
+      const job = /^engineering review/i.test(label) ? null : jobs.slice(0,4).find(j => j.match.test(label));
+      const items = splitItems(field ? field[2] : line);
+      sections.push({ id: job?.id || 'notes', title: job?.title || label, items: items.length ? items : ['No data reported'] });
+    }
+    return sections;
+  }
+  function details(row) {
+    if (jobId(row) === 'daily') return reportSections(row.task);
+    return [{ id: jobId(row), title: row.status, items: splitItems(row.task) }];
+  }
+  function issues(row) {
+    const id = jobId(row);
+    const found = [];
+    const status = severity(row.status);
+    const parts = details(row);
+    if (!row.task?.trim() || !parts.some(p => p.items.length)) {
+      found.push({ kind: 'missing', text: 'No findings were included in this report.', section: id });
+    }
+    for (const group of parts) {
+      for (const text of group.items) {
+        let kind = severity(text);
+        if (group.id === 'proposal' && /approval (?:needed|required)|pending approval/i.test(text) && !/no approval/i.test(text)) {
+          kind = 'approval';
+        } else if (id === 'proposal' && kind === 'reported' && !/approved|rejected|declined|no changes?|no improvements?/i.test(text) && status === 'reported') {
+          kind = 'approval';
+        }
+        if (kind !== 'reported') {
+          const label = group.id === 'notes' && group.title !== 'Notes' ? group.title + ': ' : '';
+          found.push({ kind, text:label + text, section: group.id });
+        }
+      }
+    }
+    if (status !== 'reported' && !found.some(f => f.kind === status)) found.unshift({ kind: status, text: row.status, section: id });
+    return found;
+  }
+  const priorities = ['failed', 'missing', 'approval', 'review'];
+  function result(row) {
+    const flags = issues(row);
+    const warning = priorities.find(k => flags.some(f => f.kind === k));
+    if (warning) return warning;
+    if (/\b(passed|success|completed|healthy)\b/i.test(row.status) ||
+        (jobId(row) === 'web' && splitItems(row.task).every(s => /\bHTTP 2\d\d\b/i.test(s)))) return 'passed';
+    return 'reported';
+  }
+
+  function dashboard(rows, now, decisions) {
+    const latest = Object.fromEntries(jobs.map(j => [j.id, rows.find(r => jobId(r) === j.id)]));
+    const alerts = [];
+    const proposals = new Set();
+    const add = (row, f) => {
+      if (f.kind === 'approval') {
+        const key = f.text.trim().toLowerCase();
+        if (proposals.has(key)) return;
+        proposals.add(key);
+        if (decisions[row.id]) return;
+      }
+      alerts.push({ ...f, row });
+    };
+    for (const job of jobs) {
+      const row = latest[job.id];
+      if (overdue(job,row,now)) {
+        alerts.push({ kind: 'missing', text: row ? 'No result for the latest scheduled run.' : 'No report received for this job.', section: job.id });
+      }
+      if (!row) continue;
+      for (const f of issues(row)) {
+        // A newer individual check supersedes that part of an older summary.
+        if (job.id === 'daily' && latest[f.section] && f.section !== 'daily') {
+          const source = latest[f.section];
+          if (Date.parse(source.created_at) >= Date.parse(row.created_at) ||
+              (f.kind === 'approval' && f.section === 'proposal' && eastern(source.created_at).day === eastern(row.created_at).day) ||
+              issues(source).some(s => s.kind === f.kind && s.text === f.text)) continue;
+        }
+        add(row,f);
+      }
+    }
+    // Older distinct proposals stay open until a reviewer makes a decision.
+    for (const row of rows) {
+      const id = jobId(row);
+      if (id === 'proposal' && row !== latest.proposal) {
+        for (const f of issues(row)) if (f.kind === 'approval') add(row,f);
+      }
+      if (id === 'other') {
+        const kind = severity(row.status);
+        if (kind === 'approval' || (kind !== 'reported' && eastern(row.created_at).day === now.day)) {
+          add(row,{ kind, text: row.task || row.status, section:'other' });
+        }
+      }
+    }
+    alerts.sort((a,b) => priorities.indexOf(a.kind) - priorities.indexOf(b.kind));
+    return { latest, alerts };
+  }
+  const api = { jobs, zone, eastern, offsetDay, atHour, nextRun, overdue, isHermes, jobId, severity, reportSections, splitItems, details, issues, result, dashboard };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Pilot = api;
+})(globalThis);
