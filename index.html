@@ -10,9 +10,12 @@
   <link rel="preload" href="/assets/montserrat.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/hermes.webp" as="image">
   <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/workspace.css">
   <script defer src="/connections.js"></script>
   <script defer src="/workflows.js"></script>
   <script defer src="/pilot.js"></script>
+  <script defer src="/workspace-art.js"></script>
+  <script defer src="/workspace.js"></script>
   <script defer src="/dashboard.js"></script>
 </head>
 <body id="overview">
@@ -40,6 +43,28 @@
     </div>
   </div>
   <noscript>Enable JavaScript to view the Hermes dashboard.</noscript>
+  <div class="workspace" id="workspace" role="region" aria-label="Hermes workspace">
+    <div class="wrap workspace-wrap">
+      <div class="workspace-controls">
+        <div class="workspace-copy">
+          <span class="mono" id="floor-mode">Hermes · Workspace</span>
+          <strong id="floor-job" aria-live="polite">Station preview</strong>
+          <span id="floor-when">Unlock for report replays</span>
+        </div>
+        <div class="playback">
+          <button class="text-btn" id="floor-play" type="button"></button>
+          <button class="text-btn" id="floor-result" type="button" hidden>View log</button>
+          <button class="text-btn" id="floor-stop" type="button" hidden>Stop</button>
+        </div>
+      </div>
+      <div id="floor-scroll" tabindex="0" aria-label="Station floor. Select a station to replay its report or preview its animation.">
+        <div class="floor-stage">
+          <div id="floor-art" aria-hidden="true"></div>
+          <div id="stations"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <main class="wrap">
     <section id="attention" aria-labelledby="attention-title">
       <div class="section-head">

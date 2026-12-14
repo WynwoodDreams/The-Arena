@@ -1,0 +1,59 @@
+/* A real activity record drives the replay. Idle stations are still. */
+.workspace{border-bottom:1px solid var(--line);background:#080b0f}
+.workspace-wrap{display:grid;grid-template-columns:clamp(175px,16vw,245px) minmax(0,1fr);align-items:center;gap:24px;padding-block:16px}
+.workspace-controls,.workspace-copy{display:grid;gap:12px;min-width:0}
+.workspace-copy{gap:3px}
+#floor-mode{color:var(--cyan);letter-spacing:.075em;font-size:10px}
+#floor-job{font-size:clamp(16px,1.4vw,21px);letter-spacing:-.035em;font-weight:750}
+#floor-when{color:#b1bac3;font-size:12px}
+.playback{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.playback button{font-size:12px;min-height:30px}
+#floor-stop,#floor-result{color:var(--soft)}
+#floor-play .icon{width:15px;height:15px}
+#floor-scroll{width:100%;overflow:auto hidden;border-radius:5px;border:1px solid #303b47;scrollbar-width:thin;scrollbar-color:#46626e #131920;overscroll-behavior-x:contain}
+.floor-stage{width:100%;position:relative;min-width:690px;background:#0c1219}
+#floor-art svg{width:100%;display:block}
+#stations{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid #243442}
+#stations>*{font:500 11px/1.15 var(--mono);letter-spacing:.1em;text-transform:uppercase;text-align:center;height:31px;display:grid;place-items:center;color:#acb8c2;position:relative}
+#stations button{border-left:1px solid #23303b}
+#stations span{color:var(--ink)}
+#stations button:hover,#stations button:focus-visible{background:#1c303d;color:#fff;outline-offset:-2px}
+#stations .selected{background:#0b262e;color:#71faff}
+#stations .selected:before{position:absolute;content:"";top:-1px;left:0;right:0;height:2px;background:#10eaee}
+.console-bay .monitor-art{opacity:.71}
+.console-bay .sweep,.console-bay .active-light{opacity:0}
+.console-bay .station-aura{opacity:.22}
+.console-bay.scanning .monitor-art,.console-bay.scanning .active-light,.console-bay.scanning .station-aura{opacity:1}
+.scanning .sweep{animation:console-scan 1.25s infinite linear}
+.scanning .cursor{animation:floor-blink .53s infinite alternate}
+.paused .scanning *{animation-play-state:paused!important}
+@keyframes console-scan{0%{opacity:0}16%,75%{opacity:.7}100%{transform:translateY(46px);opacity:0}}
+@keyframes floor-blink{to{opacity:0}}
+@media(max-width:1020px){
+  .workspace-wrap{grid-template-columns:minmax(0,1fr);gap:10px;padding-block:13px}
+  .workspace-controls{display:flex;align-items:center;justify-content:space-between}
+  .workspace-copy{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .playback{flex:none}
+}
+@media(max-width:780px){
+  .workspace-copy{display:grid;gap:1px}
+  #floor-mode{font-size:9px}
+  #floor-when{font-size:11px}
+  #stations>*{height:35px}
+}
+@media(max-width:560px){
+  .playback{gap:10px}
+  .playback button{font-size:11.5px;gap:5px}
+  .workspace-controls{gap:5px}
+  #floor-scroll{scrollbar-width:none}
+  #floor-scroll::-webkit-scrollbar{display:none}
+  .floor-stage{min-width:744px}
+  .workspace-wrap{gap:9px}
+  #floor-job{font-size:15px}
+}
+@media(max-width:360px){
+  .playback{flex-direction:column;align-items:end;gap:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .scanning *{animation:none!important}
+}
