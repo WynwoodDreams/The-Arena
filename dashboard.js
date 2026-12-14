@@ -167,6 +167,10 @@
     drawLog();
   }
 
+  function updateFloor() {
+    window.HermesFloor?.update(rows,loaded,row=>openRow(row,true));
+  }
+
   function openJob(id) {
     const job = jobFor(id);
     const row = latest[id];
@@ -191,8 +195,10 @@
         `<div class="choices"><button data-choice="Approved" data-id="${reportFor(row)}">Record approval</button><button data-choice="Declined" data-id="${reportFor(row)}">Decline</button></div>`}</div>`);
   }
   function openRow(row,raw) {
+    const replay = P.jobId(row) !== 'other' && window.HermesFloor ?
+      `<button class="text-btn" data-replay="${reportFor(row)}">${icon('history')}Replay station</button>` : '';
     openDrawer(detailTitle(jobName(row), row.agent + ' · ' + stamp(row.created_at) + ' ET') +
-      `<div class="row-top">${rowTag(row)}${raw ? `<button data-row="${reportFor(row)}" class="text-btn">${icon('file-text')}Read findings</button>` : rawButton(row)}</div>` +
+      `<div class="row-top">${rowTag(row)}${raw ? `<button data-row="${reportFor(row)}" class="text-btn">${icon('file-text')}Read findings</button>` : rawButton(row)}${replay}</div>` +
       (raw ? `<div class="row-top raw-head"><h3>Raw log</h3><button class="text-btn" data-copy="${reportFor(row)}">${icon('copy')}Copy JSON</button></div>
         <pre>${esc(JSON.stringify(row,null,2))}</pre>` : rowBody(row)));
   }
@@ -238,7 +244,7 @@
     $('drawer').close(); $('detail').replaceChildren();
     $('key').value = $('search').value = $('filter').value = '';
     $('agent').replaceChildren(); $('agent').hidden = true;
-    draw();
+    draw(); updateFloor();
   }
   async function read(older = false, fallback = '') {
     if (!key || busy) return;
@@ -282,7 +288,7 @@
       error = older ? 'Could not load older records. Please try again.' :
         'Could not refresh reports. ' + (loaded ? 'Showing the last successful sync.' : 'Retry or use the lock button to change your key.');
     } finally {
-      if (id === requestId && busy) { busy = false; draw(); }
+      if (id === requestId && busy) { busy = false; draw(); updateFloor(); }
     }
   }
 
@@ -309,7 +315,7 @@
     const button = e.target.closest('button');
     if (!button) return;
     const d = button.dataset;
-    const row = rows.find(r => r.id === (d.row || d.raw || d.id || d.copy));
+    const row = rows.find(r => r.id === (d.row || d.raw || d.id || d.copy || d.replay));
     if ('refresh' in d) read();
     if ('lock' in d) lock();
     if ('older' in d) await read(true);
@@ -322,6 +328,10 @@
     }
     if (d.job) openJob(d.job);
     if (row && (d.raw || d.row)) openRow(row,!!d.raw);
+    if (row && d.replay) {
+      $('drawer').close();
+      window.HermesFloor.replay(row);
+    }
     if (row && d.copy) {
       try { await navigator.clipboard.writeText(JSON.stringify(row,null,2)); button.textContent = 'Copied'; }
       catch { button.textContent = 'Select text to copy'; }
@@ -360,13 +370,30 @@
       else now = current;
     }
   }
+  let lastAttempt = 0;
   function refreshVisible() {
-    if (!document.hidden && key && Date.now() - (lastSync || 0) >= 55000) read();
+    if (document.hidden || !key || busy) return;
+    const local = P.eastern(Date.now());
+    // Check briefly at a faster cadence when a scheduled result is due.
+    // Leave the normal cadence intact after it arrives, and back off on errors.
+    const due = loaded && !error && P.jobs.some(job => {
+      const elapsed = local.minutes - job.hour * 60;
+      if (elapsed < 0 || elapsed >= 2) return false;
+      if (!latest[job.id]) return true;
+      const last = P.eastern(latest[job.id].created_at);
+      return last.day < local.day || last.minutes < job.hour * 60;
+    });
+    const nowMs = Date.now();
+    if (nowMs - Math.max(lastAttempt, lastSync?.getTime() || 0) >= (due ? 8500 : 55000)) {
+      lastAttempt = nowMs;
+      read();
+    }
   }
   document.addEventListener('visibilitychange', refreshVisible);
-  setInterval(refreshVisible,60000);
+  setInterval(refreshVisible,5000);
   setInterval(tick,1000);
   key = storage.read(keyNames[0]) || storage.read(keyNames[1]) || '';
-  tick(); draw(); highlight();
-  if (key) read(false,storage.read(keyNames[1]));
+  tick(); draw(); updateFloor(); highlight();
+  if (key) read(false,storage.read(keyNames[1])).finally(()=>window.HermesFloor?.offerPreview());
+  else window.HermesFloor?.offerPreview();
 })();
