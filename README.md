@@ -1,4 +1,17 @@
-# Agent Arena — Christian's command center
+# The Arena · Miami Super Intelligence
+
+The root dashboard is a read-only view of the Hermes pilot. Enter the existing Arena access key to read reports. The page recognizes the keys used by both previous screens and saves the working key in this browser. **Lock Arena** clears that key and the displayed history.
+
+1. **Needs Attention** surfaces failures, missing checks, and proposals. Selecting a finding opens its source. A review records only an ID, decision and timestamp in this browser. It never approves a deployment, runs a job or sends an instruction to Hermes.
+2. **Today’s Brief** separates the latest daily report into sections and dates an older brief. **Raw log** shows the original record.
+3. **Agent Schedule** shows the last reported result and the next planned Miami run. The 6 AM infrastructure check, 9 AM website check, noon code checks, 3 PM improvement proposal and 6 PM daily report follow America/New_York. The times are configured in pilot.js and do not query or control the scheduler. A missing run is flagged after 15 minutes.
+4. **Activity Log** searches and filters loaded history across all reporting agents. Select a row to read or copy JSON. Load older history in batches of 200. The dashboard uses the loaded records, newest first.
+
+The page reads /api/activity/list on unlock and once a minute while visible. Nothing here changes the report writer, database or Hostinger schedule. Findings interpret Hermes status and task text, including double pipes between sections and single pipes between checks. A reported gap is not an outage. An unknown result is never counted as passed. The authenticated ingestion and list routes require ARENA_ACCESS_KEY, MIASI_SUPABASE_URL and MIASI_SUPABASE_SECRET_KEY on the server.
+
+**Infrastructure** opens the project registry, manual availability checks, workflows and links to the original tools. Open /tools.html for the operations room, including saved reports, decisions, workflow controls and project analytics. Its six stations are tool categories. Only Hermes is shown as a pilot agent. The following notes describe that separate room.
+
+## Operations room
 
 Six stations: Chief (Christian's decisions), Scout (research), Flow (automations), Pulse (social media), Forge (coding and builds), and Monitor (website availability).
 
@@ -26,7 +39,7 @@ Each station's behavior is written down in `.claude/skills/<station>/SKILL.md`: 
 
 Serve `index.html` and the `api/` serverless endpoints. Set `N8N_SCOUT_WEBHOOK_URL` to the published n8n production webhook; optional Header Auth uses `N8N_SCOUT_AUTH_HEADER_NAME` and `N8N_SCOUT_AUTH_HEADER_VALUE`. Redeploy after environment changes. The webhook URL stays server-side.
 
-Opening the dashboard only runs the read-only website check. Scout and Grant Radar require their Run buttons.
+Opening the operations room only runs the read-only website check. Scout and Grant Radar require their Run buttons.
 
 ## Endpoint protection
 
