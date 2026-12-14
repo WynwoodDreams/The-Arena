@@ -47,6 +47,28 @@
     "repository": "https://github.com/WynwoodDreams/mia-environmental-intel",
     "category": "Environmental intelligence",
     "color": "#8bd69c"
+  },
+  {
+    "id": "grants-mia",
+    "name": "Grants MIA",
+    "url": "https://grants-mia.vercel.app/",
+    "category": "Grant opportunities",
+    "color": "#b8e36b"
+  },
+  {
+    "id": "four-projects",
+    "name": "4 Projects",
+    "url": "https://4-projects-b.vercel.app/",
+    "repository": "https://github.com/WynwoodDreams/4Projects",
+    "category": "Project portfolio",
+    "color": "#e8b76a"
+  },
+  {
+    "id": "miami-control-room",
+    "name": "Miami Control Room",
+    "url": "https://miami-control-room.vercel.app/",
+    "category": "Operations dashboard",
+    "color": "#76b5ff"
   }
 ];
   if(typeof module === "object" && module.exports) module.exports = sites;
