@@ -5,6 +5,7 @@
     "id": "buildersbench",
     "name": "BuildersBench",
     "url": "https://www.buildersbench.dev/",
+    "repository": "https://github.com/WynwoodDreams/4Projects",
     "category": "Career projects",
     "color": "#4bd6ff"
   },
@@ -52,6 +53,7 @@
     "id": "grants-mia",
     "name": "Grants MIA",
     "url": "https://grants-mia.vercel.app/",
+    "repository": "https://github.com/WynwoodDreams/Grants-Mia",
     "category": "Grant opportunities",
     "color": "#b8e36b"
   },
@@ -67,6 +69,7 @@
     "id": "miami-control-room",
     "name": "Miami Control Room",
     "url": "https://miami-control-room.vercel.app/",
+    "repository": "https://github.com/WynwoodDreams/miami-control-room",
     "category": "Operations dashboard",
     "color": "#76b5ff"
   }
