@@ -154,7 +154,8 @@ test("projects: lists recent commits with line counts and keeps unknown counts n
   assert.deepEqual(cob.codeActivity, { commits: 3, counted: 2, additions: 20, deletions: 8 });
   assert.equal(cob.deployment.status, "success");
   const bb = res.body.projects.find(p => p.id === "buildersbench");
-  assert.equal(bb.codeActivity, null);
+  assert.equal(bb.source, "github");
+  assert.equal(bb.repository, "https://github.com/WynwoodDreams/4Projects");
 });
 
 test("decisions: reports unconfigured without touching the network", async () => {
