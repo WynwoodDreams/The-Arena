@@ -61,6 +61,14 @@ test("a distinct older outstanding proposal remains discoverable", () => {
   assert.equal(alerts.filter(a=>a.kind === 'approval').length,2);
 });
 
+test("a report of no new proposal is not an approval request", () => {
+  const none = record("Improvement proposal","No new proposal. The Activity Report test coverage improvement was already reported for this code snapshot.",15);
+  assert.deepEqual(P.issues(none),[]);
+  assert.equal(P.result(none),"reported");
+  assert.equal(P.issues(record("Improvement proposal","No proposals today.",15)).length,0);
+  assert.equal(P.issues(record("Improvement proposal","Add a new proposal flow for retries.",15))[0].kind,"approval");
+});
+
 test("a job becomes late after the grace period and next runs follow Miami time across DST", () => {
   const job = P.jobs[0];
   const yesterday = record("Infrastructure check","ok",6,"2026-12-13");
