@@ -79,3 +79,45 @@ test("a job becomes late after the grace period and next runs follow Miami time 
   assert.equal(P.nextRun(job,P.eastern("2026-11-01T10:59:00Z")),"Today · 6:00 AM");
   assert.equal(P.eastern("2026-12-14T05:01:00Z").minutes,1);
 });
+
+test("the run record separates on-time, late, missed, upcoming and untracked slots", () => {
+  const at = P.eastern("2026-12-14T16:41:00-05:00");
+  const history = [
+    record("Website check","Main: HTTP 200",9),
+    { ...record("Infrastructure check","Vercel success",6), created_at:"2026-12-14T06:47:00-05:00" },
+    record("Daily report","MIASI daily report || Websites: Main: HTTP 200",18,"2026-12-13"),
+    record("Code checks passed","Arena 123abcd | 18 passed, 0 failed",12,"2026-12-13"),
+    { ...record("Code checks passed","Arena 123abcd | manual run",12,"2026-12-13"), id:"manual", created_at:"2026-12-13T08:00:00-05:00" }
+  ];
+  const log = P.runLog(history,at,3);
+  const states = day => day.cells.map(c => c.state);
+  assert.deepEqual(log.days.map(d => d.day),["2026-12-14","2026-12-13","2026-12-12"]);
+  assert.deepEqual(states(log.days[0]),["late","ran","missed","missed","upcoming"]);
+  assert.equal(log.days[0].cells[0].late,47);
+  // The first report ever loaded is the Dec 13 manual run at 8 AM. Earlier slots are unknown, not missed.
+  assert.deepEqual(states(log.days[1]),["untracked","missed","ran","missed","ran"]);
+  assert.equal(log.days[1].cells[2].row.id,"2026-12-13Code checks passed12");
+  assert.equal(log.days[1].cells[2].extra,1);
+  assert.deepEqual(states(log.days[2]),Array(5).fill("untracked"));
+  assert.deepEqual([log.ran,log.due,log.late,log.missed],[4,8,1,4]);
+  assert.deepEqual([log.days[0].ran,log.days[0].due],[2,4]);
+  // A manual run before the scheduled time never stands in for the scheduled run.
+  const manual = { ...record("Code checks passed","Arena 123abcd | manual",12), id:"early", created_at:"2026-12-14T11:00:00-05:00" };
+  const afternoon = { ...record("Code checks passed","Arena 123abcd | 18 passed, 0 failed",12), id:"slow", created_at:"2026-12-14T13:30:00-05:00" };
+  const noon = list => P.runLog(list,at,1).days[0].cells[2];
+  assert.deepEqual([noon([manual]).state,noon([manual]).row,noon([manual]).early.id],["missed",null,"early"]);
+  assert.deepEqual([noon([afternoon,manual]).state,noon([afternoon,manual]).late,noon([afternoon,manual]).row.id],["late",90,"slow"]);
+  assert.equal(noon([{ ...manual, created_at:"2026-12-14T11:57:00-05:00" }]).state,"ran");
+  const waiting = P.runLog(history,P.eastern("2026-12-14T15:10:00-05:00"),1).days[0].cells[3];
+  assert.equal(waiting.state,"due");
+  assert.equal(P.runLog([],at,1).days[0].cells[0].state,"untracked");
+});
+
+test("findings that repeat one message across projects are grouped, others stay separate", () => {
+  const infra = record("Infrastructure check","A: GitHub unavailable, Vercel unavailable | B: GitHub visible, Vercel success | C: GitHub unavailable, Vercel unavailable | n8n: not checked",6);
+  const groups = P.grouped(P.dashboard([infra],P.eastern(infra.created_at),{}).alerts.filter(a => a.row === infra));
+  assert.deepEqual(groups.map(g => [g.names,g.message]),[
+    [["A","C"],"GitHub unavailable, Vercel unavailable"],[["n8n"],"not checked"]
+  ]);
+  assert.deepEqual(P.grouped([{ kind:"missing", text:"No result for the latest scheduled run.", section:"web" }])[0].names,[]);
+});
