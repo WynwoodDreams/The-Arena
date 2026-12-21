@@ -278,6 +278,7 @@
   }
   function lock() {
     ++requestId;
+    window.ArenaMeter.lock();
     keyNames.forEach(name => storage.erase(name));
     busy = loaded = false;
     key = error = ''; lastSync = cursor = null;
@@ -306,6 +307,7 @@
       if (id !== requestId) return;
       if (!response.ok || !data.success || !Array.isArray(data.activities)) throw new Error();
       const records = data.activities;
+      if (!older) window.ArenaMeter.refresh(key);
       if (loaded && !older && records.length && records[0].id === rows[0]?.id && !error) {
         lastSync = new Date();
         busy = false;
@@ -321,6 +323,7 @@
       if (older) showMore = true;
       else lastSync = new Date();
       loaded = true;
+      window.ArenaMeter.reports(rows);
       error = storage.write(keyNames[0],key) ? '' : 'Browser storage unavailable. Your key will only work for this session.';
       storage.erase(keyNames[1]);
       $('key').value = '';

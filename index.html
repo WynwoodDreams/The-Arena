@@ -16,6 +16,8 @@
   <script defer src="/pilot.js"></script>
   <script defer src="/workspace-art.js"></script>
   <script defer src="/workspace.js"></script>
+  <link rel="stylesheet" href="/meter.css">
+  <script defer src="/meter.js"></script>
   <script defer src="/dashboard.js"></script>
 </head>
 <body id="overview">
@@ -25,6 +27,7 @@
       <nav id="nav" aria-label="Dashboard">
         <a href="#overview" aria-current="location">Overview</a>
         <a href="#schedule">Run Record</a>
+        <a href="#meter">Meter</a>
         <a href="#brief">Today’s Brief</a>
         <a href="#activity">Activity Log</a>
       </nav>
@@ -93,6 +96,45 @@
       <div id="runs" class="panel"></div>
     </section>
     </div>
+    <section id="meter" aria-labelledby="meter-title">
+      <div class="section-head">
+        <h2 id="meter-title"><i data-icon="activity"></i>Meter</h2>
+        <div id="meter-tools" hidden>
+          <select aria-label="Usage source" id="meter-source">
+            <option value="reports">Arena reports</option>
+            <option value="snapshot">Hermes snapshot</option>
+          </select>
+        </div>
+      </div>
+      <div class="panel">
+        <div id="meter-lock" class="padded"><button data-unlock class="text-btn">Unlock reports to see token usage</button></div>
+        <div id="meter-body" hidden>
+          <div id="meter-top">
+            <div><span class="mono" id="meter-unit">Tokens</span><strong id="meter-total"></strong></div>
+            <div id="meter-bands" role="group" aria-label="Token type">
+              <button data-band="total">Total</button><button data-band="input">Input</button><button data-band="output">Output</button>
+            </div>
+          </div>
+          <div id="meter-scroll"><canvas id="meter-waves" aria-label="Tokens per model"></canvas></div>
+          <div id="meter-models" aria-label="Select model"></div>
+          <p id="meter-readout" aria-live="polite"></p>
+          <p id="meter-settings"></p>
+          <div id="meter-foot"><span id="meter-stamp"></span>
+            <button id="meter-import" class="text-btn">Import snapshot</button>
+          </div>
+          <div id="meter-editor" hidden>
+            <label for="meter-data">Paste the models and settings from Hermes</label>
+            <textarea id="meter-data" rows="4" spellcheck="false"></textarea>
+            <button id="meter-preview" class="text-btn">Preview</button>
+          </div>
+          <div id="meter-confirm" hidden>
+            <button id="meter-save" class="text-btn">Save snapshot to Arena</button>
+            <button id="meter-cancel">Discard preview</button>
+          </div>
+          <p id="meter-message" role="status"></p>
+        </div>
+      </div>
+    </section>
     <section id="brief" aria-labelledby="brief-title">
       <div class="section-head">
         <h2 id="brief-title"><i data-icon="file-text"></i>Today’s Brief</h2>

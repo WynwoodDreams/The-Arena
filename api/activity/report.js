@@ -15,6 +15,7 @@ module.exports = async function handler(req, res) {
   if (!cfg) return res.status(500).json({ success: false, message: "Supabase config missing." });
 
   const { agent, status, executionTimeMs, tokenUsage, cost } = req.body || {};
+  if (agent === 'arena-meter-v1') return res.status(400).json({ success: false, message: 'Reserved agent.' });
   // Basic validation
   if (!agent || typeof agent !== "string") return res.status(400).json({ success: false, message: "Missing or invalid agent." });
   if (!status || typeof status !== "string") return res.status(400).json({ success: false, message: "Missing or invalid status." });

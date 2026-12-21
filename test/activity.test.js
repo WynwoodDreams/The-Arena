@@ -68,3 +68,61 @@ test("current Hermes ingestion still accepts a minimal empty Supabase response",
   assert.equal(res.code,201);
   assert.deepEqual(res.body,{success:true});
 });
+
+const meter = require('../api/activity/meter');
+
+test('Meter protects aggregates and stores only supported settings, outside job history', async () => {
+  const {req,res} = mock();
+  let record;
+  global.fetch = async (url, options) => {
+    const query = new URL(url).searchParams;
+    if (options.method === 'POST') {
+      [record] = JSON.parse(options.body);
+      return new Response(null, {status:201});
+    }
+    if (query.get('agent') === 'eq.arena-meter-v1') {
+      assert.equal(query.get('limit'), '1');
+      return Response.json([record]);
+    }
+    assert.equal(query.get('agent'), 'neq.arena-meter-v1');
+    return Response.json([]);
+  };
+  await meter({...req, headers:{}},res);
+  assert.equal(res.code,401);
+  const models = [['example',3,450,10]];
+  const body = {models, settings:{'model.max_tokens':2048, password:'omit'}};
+  await meter({...req, method:'POST', body},res);
+  assert.equal(res.code,201);
+  assert.equal(record.agent,'arena-meter-v1');
+  assert.equal(record.token_usage,0);
+  await meter(req,res);
+  assert.deepEqual(res.body.snapshot, {models,settings:{'model.max_tokens':2048}});
+  await list(req,res);
+  assert.deepEqual(res.body.activities,[]);
+});
+
+test('invalid snapshots and reserved report names never reach storage', async () => {
+  const {req,res} = mock();
+  req.method = 'POST';
+  global.fetch = () => assert.fail('unexpected write');
+  for (const models of [null, [['a',1,-1,0]], [['a',1,2,3],['a',2,1,0]]]) {
+    await meter({...req,body:{models}},res);
+    assert.equal(res.code,400);
+  }
+  await report({...req,body:{agent:'arena-meter-v1',status:'test',executionTimeMs:0,tokenUsage:1,cost:0}},res);
+  assert.equal(res.code,400);
+});
+
+test('snapshot writes work on the original activity schema without run_id', async () => {
+  const {req,res} = mock();
+  let calls = 0;
+  global.fetch = async (_, options) => {
+    calls++;
+    if (calls === 1) return Response.json({code:'PGRST204',message:"Could not find the 'run_id' column"}, {status:400});
+    assert.equal('run_id' in JSON.parse(options.body)[0],false);
+    return new Response(null,{status:201});
+  };
+  await meter({...req,method:'POST',body:{models:[['demo',1,2,3]]}},res);
+  assert.equal(res.code,201);
+  assert.equal(calls,2);
+});
