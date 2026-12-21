@@ -160,7 +160,51 @@
     alerts.sort((a,b) => priorities.indexOf(a.kind) - priorities.indexOf(b.kind));
     return { latest, alerts };
   }
-  const api = { jobs, zone, eastern, offsetDay, atHour, nextRun, overdue, isHermes, jobId, severity, reportSections, splitItems, details, issues, result, dashboard };
+  // Which scheduled runs reported, day by day. A run counts only when its report arrived.
+  function runLog(rows, now, days = 7) {
+    const hits = rows.filter(isHermes).map(row => ({ row, id: jobId(row), at: eastern(row.created_at) })).filter(h => h.id !== 'other');
+    // Nothing can be said about a slot that is older than the oldest loaded report.
+    const first = hits.reduce((a,h) => !a || h.row.created_at < a.row.created_at ? h : a, null)?.at;
+    const total = { ran: 0, due: 0, late: 0, missed: 0 };
+    const list = [];
+    for (let i = 0; i < days; i++) {
+      const day = offsetDay(now.day, -i);
+      const entry = { day, ran: 0, due: 0, cells: [] };
+      for (const job of jobs) {
+        const slot = job.hour * 60;
+        const same = hits.filter(h => h.id === job.id && h.at.day === day);
+        // An extra manual run must not hide whether the scheduled one arrived on time.
+        const hit = same.reduce((a,h) => !a || Math.abs(h.at.minutes - slot) < Math.abs(a.at.minutes - slot) ? h : a, null);
+        const cell = { job, state: 'missed', row: hit?.row || null, late: 0, extra: Math.max(0, same.length - 1) };
+        if (hit) {
+          cell.late = Math.max(0, hit.at.minutes - slot);
+          cell.state = cell.late > 15 ? 'late' : 'ran';
+        } else if (day === now.day && now.minutes < slot) cell.state = 'upcoming';
+        else if (day === now.day && now.minutes < slot + 15) cell.state = 'due';
+        else if (!first || day < first.day || (day === first.day && slot < first.minutes)) cell.state = 'untracked';
+        if (cell.state === 'ran' || cell.state === 'late' || cell.state === 'missed') {
+          entry.due++; total.due++;
+          if (hit) { entry.ran++; total.ran++; }
+          if (cell.state !== 'ran') total[cell.state]++;
+        }
+        entry.cells.push(cell);
+      }
+      list.push(entry);
+    }
+    return { ...total, days: list };
+  }
+  // Findings that say the same thing about several projects read as one finding.
+  function grouped(alerts) {
+    const out = [];
+    for (const alert of alerts) {
+      const pair = String(alert.text).match(/^([^:|]{1,38}):\s+(.+)$/);
+      const match = pair && out.find(g => g.names.length && g.row === alert.row && g.kind === alert.kind && g.section === alert.section && g.message === pair[2]);
+      if (match) match.names.push(pair[1]);
+      else out.push({ ...alert, message: pair ? pair[2] : alert.text, names: pair ? [pair[1]] : [] });
+    }
+    return out;
+  }
+  const api = { jobs, zone, eastern, offsetDay, atHour, nextRun, overdue, isHermes, jobId, severity, reportSections, splitItems, details, issues, result, dashboard, runLog, grouped };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Pilot = api;
 })(globalThis);

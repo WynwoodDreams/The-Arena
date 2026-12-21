@@ -51,6 +51,7 @@
       <button class="text-btn" data-refresh ${busy ? 'disabled' : ''}>${icon('refresh-cw')}${busy ? 'Syncing' : 'Refresh'}</button>
       <button class="icon-btn" data-lock title="Lock Arena and forget key" aria-label="Lock Arena and forget key">${icon('lock-keyhole-open')}</button>` :
       `<span class="mono">${icon('lock-keyhole')}Private</span>`;
+    $('synced').textContent = lastSync && (loaded || key) ? 'Synced ' + time(lastSync) + ' ET ·' : '';
     $('lock').hidden = !(loaded || key);
     const recent = rows.find(P.isHermes);
     $('recent').innerHTML = recent ? 'Latest · ' + esc(jobName(recent)) + ' <span>' + stamp(recent.created_at) + ' ET</span>' :
@@ -63,16 +64,19 @@
       $('findings').innerHTML = `<div class="panel success padded">${icon('circle-check')}No open findings in the latest reports.</div>`;
       return;
     }
-    const items = (expanded ? alerts : alerts.slice(0,4)).map(({row, kind, section, text}) => {
+    const groups = P.grouped(alerts);
+    const items = (expanded ? groups : groups.slice(0,4)).map(({row, kind, section, text, message, names}) => {
       const job = section === 'other' ? { title:row.agent + ' · ' + row.status } : jobFor(section) || jobFor('daily');
+      const many = names.length > 1;
       return `<button class="finding ${kind}" ${row ? 'data-row="' + reportFor(row) + '"' : 'data-job="' + job.id + '"'}>
         <span class="finding-label">${icon(symbols[kind])}${labels[kind]}</span>
-        <span class="finding-copy"><strong>${esc(job.title)}</strong><span>${esc(text)}</span></span>
         <span class="finding-time">${row ? stamp(row.created_at) : P.atHour(job.hour) + ' ET'}</span>
+        <span class="finding-copy"><strong>${esc(job.title)}${many ? ` <span class="mono">${names.length} affected</span>` : ''}</strong><span>${esc(many ? message : text)}</span></span>
+        ${many ? `<span class="chips">${names.map(n => `<span>${esc(n)}</span>`).join('')}</span>` : ''}
         <span class="review-link">${kind === 'approval' ? 'Review' : 'Details'} ${icon('chevron-right')}</span></button>`;
     }).join('');
-    $('findings').innerHTML = `<div class="panel">${items}</div>` + (alerts.length > 4 ?
-      `<button class="text-btn see-all" data-expand>${expanded ? 'Show fewer' : 'Show all ' + alerts.length + ' findings'} ${icon('chevron-down')}</button>` : '');
+    $('findings').innerHTML = `<div class="panel">${items}</div>` + (groups.length > 4 ?
+      `<button class="text-btn see-all" data-expand>${expanded ? 'Show fewer' : 'Show ' + (groups.length - 4) + ' more'} ${icon('chevron-down')}</button>` : '');
   }
 
   function itemList(items) {
@@ -113,19 +117,53 @@
       (notes.length ? `<div class="notes">${notes.map(n => `<p><strong>${esc(n.title)}</strong> ${esc(n.items.join(' · '))}</p>`).join('')}</div>` : '') +
       (!sections.length ? '<p class="padded">No findings included. Open the raw log for details.</p>' : '');
   }
-  function drawSchedule() {
+  const runMarks = { ran:'circle-check', late:'clock-3', missed:'circle-x', due:'refresh-cw', upcoming:'clock-3', untracked:'' };
+  const dayName = day => displayDate(day + 'T17:00Z',{ weekday:'short' });
+  const dayDate = day => displayDate(day + 'T17:00Z',{ month:'short', day:'numeric' });
+  function runCell(cell, day, isNext) {
+    const { job, state, row, late } = cell;
+    const when = dayName(day) + ' ' + dayDate(day) + ', ' + job.title;
+    if (state === 'untracked') return `<td><span class="run untracked" title="Before the loaded history" aria-label="${esc(when)}: before the loaded history">—</span></td>`;
+    if (!row) {
+      const text = state === 'missed' ? 'No report' : state === 'due' ? 'Due now' : 'Scheduled';
+      return `<td><button class="run ${state} ${isNext ? 'next' : ''}" data-job="${job.id}" aria-label="${esc(when)}: ${state === 'missed' ? 'no report received' : text.toLowerCase() + ' ' + P.atHour(job.hour)}">
+        <span class="run-time">${icon(runMarks[state])}<b>${state === 'missed' ? 'No report' : P.atHour(job.hour)}</b></span>
+        <small>${state === 'missed' ? 'Due ' + P.atHour(job.hour) : text}</small></button></td>`;
+    }
+    const kind = review(row) ? 'reported' : P.result(row);
+    const found = review(row) || labels[kind];
+    return `<td><button class="run ${state} ${kind}" data-row="${reportFor(row)}" aria-label="${esc(when)}: reported ${time(row.created_at)}${state === 'late' ? ', ' + late + ' minutes late' : ''}, ${esc(found)}">
+      <span class="run-time">${icon(runMarks[state])}<b>${time(row.created_at)}</b></span>
+      <small>${state === 'late' ? '<em>Late</em> · ' : ''}${esc(found)}</small></button></td>`;
+  }
+  function drawRuns() {
     const next = P.jobs.find(j => j.hour * 60 > now.minutes) || P.jobs[0];
-    $('jobs').innerHTML = P.jobs.map(job => {
-      const row = latest[job.id];
-      const isNext = job === next;
-      const [day,hour] = P.nextRun(job,now).split(' · ');
-      return `<button class="job panel ${isNext ? 'up-next' : ''}" data-job="${job.id}">
-        <span class="job-icon">${icon(job.icon)}${isNext ? '<span class="mono">Next up</span>' : ''}${icon('arrow-up-right')}</span>
-        <strong>${job.title}</strong>
-        <span class="job-state">${row ? rowTag(row) : loaded ? tag('missing','No report') : `<span class="state">${icon('lock-keyhole')}Result locked</span>`}</span>
-        <span class="last">${row ? 'Last · ' + stamp(row.created_at) : 'Last · —'}</span>
-        <span class="job-next"><span class="mono">Next · ${day}</span><b>${hour}</b></span></button>`;
-    }).join('');
+    const head = `<thead><tr><th scope="col"><span class="mono">Day</span></th>${P.jobs.map(job =>
+      `<th scope="col" class="${job === next ? 'up-next' : ''}"><button data-job="${job.id}" title="${esc(job.description)}">
+        ${icon(job.icon)}<strong>${job.title}</strong><span class="mono">${P.atHour(job.hour)}${job === next ? '<span class="wide"> · Next</span>' : ''}</span></button></th>`).join('')}
+      <th scope="col" class="tally"><span class="mono">Ran</span></th></tr></thead>`;
+    const nextTile = `<button class="tile next-tile" data-job="${next.id}"><span class="mono">Next up</span>
+      <span class="tile-main">${icon(next.icon)}<strong>${next.title}</strong></span><span class="tile-sub">${P.nextRun(next,now)} ET</span></button>`;
+    if (!loaded) {
+      $('scoreboard').innerHTML = `<div class="tile"><span class="mono">Scheduled runs</span><b>${P.jobs.length}<i> a day</i></b>
+        <span class="tile-sub">Unlock to see which ones reported.</span></div>` + nextTile;
+      $('runs').innerHTML = `<div class="run-scroll"><table class="run-table">${head}</table></div>
+        <div class="log-lock">${icon('calendar-days')}<span>Seven days of scheduled runs</span>${key && busy ? '' : accessButton()}</div>`;
+      return;
+    }
+    const log = P.runLog(rows,now,7);
+    const body = log.days.map((d,i) => `<tr class="${i ? '' : 'today'}"><th scope="row"><strong>${i ? dayName(d.day) : 'Today'}</strong><span class="mono">${dayDate(d.day)}</span></th>
+      ${d.cells.map(c => runCell(c,d.day,!i && c.job === next && c.state === 'upcoming')).join('')}
+      <td class="tally ${d.due && d.ran < d.due ? 'short' : ''}">${d.due ? d.ran + '/' + d.due : '—'}</td></tr>`).join('');
+    const gaps = [log.missed ? log.missed + ' missed' : '', log.late ? log.late + ' late' : ''].filter(Boolean);
+    const ticks = [...log.days].reverse().map(d => `<i class="${!d.due ? '' : d.ran < d.due ? 'short' : 'full'}" title="${dayName(d.day)} ${dayDate(d.day)} · ${d.due ? d.ran + ' of ' + d.due + ' reported' : 'nothing due'}"></i>`).join('');
+    $('scoreboard').innerHTML = `<div class="tile ${log.missed ? 'short' : log.due ? 'full' : ''}"><span class="mono">Runs reported · 7 days</span>
+      <b>${log.ran}<i>/${log.due}</i></b><span class="tile-sub">${gaps.length ? `<em>${gaps.join(' · ')}</em>` : log.due ? 'None missed or late' : 'No runs due yet'}</span>
+      <span class="ticks" aria-hidden="true">${ticks}</span></div>` + nextTile;
+    $('runs').innerHTML = `<div class="run-scroll"><table class="run-table">${head}<tbody>${body}</tbody></table></div>
+      <div class="run-key"><span>${icon('circle-check')}Reported on time</span><span class="late">${icon('clock-3')}More than 15 min late</span>
+        <span class="missed">${icon('circle-x')}No report</span>
+        ${log.days.some(d => d.cells.some(c => c.state === 'untracked')) ? `<span>— Before the oldest ${cursor ? 'loaded' : 'recorded'} report</span>` : ''}<span>A run counts only when Hermes’s report reached the Arena.</span></div>`;
   }
   function drawLog() {
     $('filters').hidden = !loaded;
@@ -163,7 +201,7 @@
     ({ latest,alerts } = loaded ? P.dashboard(rows,now,decisions) : { latest:{}, alerts:[] });
     drawAttention();
     drawBrief();
-    drawSchedule();
+    drawRuns();
     drawLog();
   }
 

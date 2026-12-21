@@ -24,8 +24,8 @@
       <a class="brand" href="#overview"><img src="/assets/horizon.webp" alt="Miami Super Intelligence" width="150" height="45"></a>
       <nav id="nav" aria-label="Dashboard">
         <a href="#overview" aria-current="location">Overview</a>
+        <a href="#schedule">Run Record</a>
         <a href="#brief">Today’s Brief</a>
-        <a href="#schedule">Schedule</a>
         <a href="#activity">Activity Log</a>
       </nav>
       <div class="controls">
@@ -66,6 +66,8 @@
     </div>
   </div>
   <main class="wrap">
+    <div class="deck">
+    <div class="deck-side">
     <section id="attention" aria-labelledby="attention-title">
       <div class="section-head">
         <h2 id="attention-title"><i data-icon="triangle-alert"></i>Needs Attention <span class="count mono" id="count" hidden></span></h2>
@@ -81,19 +83,22 @@
       </div>
       <div id="findings"></div>
     </section>
+    <div id="scoreboard" role="group" aria-label="Run summary"></div>
+    </div>
+    <section id="schedule" aria-labelledby="schedule-title">
+      <div class="section-head">
+        <h2 id="schedule-title"><i data-icon="calendar-clock"></i>Run Record</h2>
+        <div class="head-action"><span class="mono" id="synced"></span><span class="mono"><span class="wide">Last 7 days · </span>Eastern time</span></div>
+      </div>
+      <div id="runs" class="panel"></div>
+    </section>
+    </div>
     <section id="brief" aria-labelledby="brief-title">
       <div class="section-head">
         <h2 id="brief-title"><i data-icon="file-text"></i>Today’s Brief</h2>
         <div class="head-action" id="brief-controls"></div>
       </div>
       <div id="summary" class="panel"></div>
-    </section>
-    <section id="schedule" aria-labelledby="schedule-title">
-      <div class="section-head">
-        <h2 id="schedule-title"><i data-icon="calendar-clock"></i>Agent Schedule</h2>
-        <div class="head-action"><span class="mono"><span class="wide">Daily · </span>Eastern time</span></div>
-      </div>
-      <div id="jobs"></div>
     </section>
     <section id="activity" aria-labelledby="activity-title">
       <div class="section-head">
