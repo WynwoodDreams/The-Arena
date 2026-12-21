@@ -92,7 +92,7 @@
         let kind = severity(text);
         if (group.id === 'proposal' && /approval (?:needed|required)|pending approval/i.test(text) && !/no approval/i.test(text)) {
           kind = 'approval';
-        } else if (id === 'proposal' && kind === 'reported' && !/approved|rejected|declined|no changes?|no improvements?/i.test(text) && status === 'reported') {
+        } else if (id === 'proposal' && kind === 'reported' && !/approved|rejected|declined|\bno (?:new |further )?(?:changes?|improvements?|proposals?)\b/i.test(text) && status === 'reported') {
           kind = 'approval';
         }
         if (kind !== 'reported') {
