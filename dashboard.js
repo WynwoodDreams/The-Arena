@@ -126,9 +126,12 @@
     if (state === 'untracked') return `<td><span class="run untracked" title="Before the loaded history" aria-label="${esc(when)}: before the loaded history">—</span></td>`;
     if (!row) {
       const text = state === 'missed' ? 'No report' : state === 'due' ? 'Due now' : 'Scheduled';
-      return `<td><button class="run ${state} ${isNext ? 'next' : ''}" data-job="${job.id}" aria-label="${esc(when)}: ${state === 'missed' ? 'no report received' : text.toLowerCase() + ' ' + P.atHour(job.hour)}">
+      // A run before the scheduled time is shown, but it does not stand in for the scheduled one.
+      const early = state === 'missed' && cell.early;
+      const note = early ? 'Ran early ' + time(early.created_at) : 'Due ' + P.atHour(job.hour);
+      return `<td><button class="run ${state} ${isNext ? 'next' : ''}" ${early ? 'data-row="' + reportFor(early) + '"' : 'data-job="' + job.id + '"'} aria-label="${esc(when)}: ${state === 'missed' ? 'no report at the scheduled time, ' + note.toLowerCase() : text.toLowerCase() + ' ' + P.atHour(job.hour)}">
         <span class="run-time">${icon(runMarks[state])}<b>${state === 'missed' ? 'No report' : P.atHour(job.hour)}</b></span>
-        <small>${state === 'missed' ? 'Due ' + P.atHour(job.hour) : text}</small></button></td>`;
+        <small>${state === 'missed' ? note : text}</small></button></td>`;
     }
     const kind = review(row) ? 'reported' : P.result(row);
     const found = review(row) || labels[kind];

@@ -173,9 +173,12 @@
       for (const job of jobs) {
         const slot = job.hour * 60;
         const same = hits.filter(h => h.id === job.id && h.at.day === day);
-        // An extra manual run must not hide whether the scheduled one arrived on time.
-        const hit = same.reduce((a,h) => !a || Math.abs(h.at.minutes - slot) < Math.abs(a.at.minutes - slot) ? h : a, null);
-        const cell = { job, state: 'missed', row: hit?.row || null, late: 0, extra: Math.max(0, same.length - 1) };
+        // Only a report from the scheduled time onward can be the scheduled run. An earlier manual
+        // run must not hide a late or missing one. Five minutes of slack covers clock differences.
+        const earliest = (a,h) => !a || h.row.created_at < a.row.created_at ? h : a;
+        const hit = same.filter(h => h.at.minutes >= slot - 5).reduce(earliest, null);
+        const early = hit ? null : same.reduce(earliest, null);
+        const cell = { job, state: 'missed', row: hit?.row || null, early: early?.row || null, late: 0, extra: Math.max(0, same.length - 1) };
         if (hit) {
           cell.late = Math.max(0, hit.at.minutes - slot);
           cell.state = cell.late > 15 ? 'late' : 'ran';

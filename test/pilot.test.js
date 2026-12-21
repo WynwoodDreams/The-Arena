@@ -101,6 +101,13 @@ test("the run record separates on-time, late, missed, upcoming and untracked slo
   assert.deepEqual(states(log.days[2]),Array(5).fill("untracked"));
   assert.deepEqual([log.ran,log.due,log.late,log.missed],[4,8,1,4]);
   assert.deepEqual([log.days[0].ran,log.days[0].due],[2,4]);
+  // A manual run before the scheduled time never stands in for the scheduled run.
+  const manual = { ...record("Code checks passed","Arena 123abcd | manual",12), id:"early", created_at:"2026-12-14T11:00:00-05:00" };
+  const afternoon = { ...record("Code checks passed","Arena 123abcd | 18 passed, 0 failed",12), id:"slow", created_at:"2026-12-14T13:30:00-05:00" };
+  const noon = list => P.runLog(list,at,1).days[0].cells[2];
+  assert.deepEqual([noon([manual]).state,noon([manual]).row,noon([manual]).early.id],["missed",null,"early"]);
+  assert.deepEqual([noon([afternoon,manual]).state,noon([afternoon,manual]).late,noon([afternoon,manual]).row.id],["late",90,"slow"]);
+  assert.equal(noon([{ ...manual, created_at:"2026-12-14T11:57:00-05:00" }]).state,"ran");
   const waiting = P.runLog(history,P.eastern("2026-12-14T15:10:00-05:00"),1).days[0].cells[3];
   assert.equal(waiting.state,"due");
   assert.equal(P.runLog([],at,1).days[0].cells[0].state,"untracked");
