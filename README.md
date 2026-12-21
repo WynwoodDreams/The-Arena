@@ -9,6 +9,12 @@ The root dashboard is a read-only view of the Hermes pilot. Enter the existing A
 
 On wide screens Needs Attention and the run tiles sit beside the Run Record; on smaller screens they stack, and the grid shrinks to a mark and a time per run.
 
+### Meter
+
+Open /#meter after unlocking. Arena reports groups the token counts from loaded Hermes reports by model. Load older history to include more reports. Hermes snapshot displays cumulative session counts, input and output tokens, and supported configured limits. Each wave is one model. Select a wave or its model button for details.
+
+Import snapshot accepts the output of meter.snapshot() or JSON from the Hostinger collector. Preview and save to share the latest snapshot with other Arena key holders. Locking clears the preview. A reporter can send the same JSON directly to POST /api/activity/meter with the existing x-arena-key header. Each models entry contains the model name, session count, input tokens and output tokens in order. Settings are optional. GET on the same authenticated route returns the latest snapshot and its receipt time. The dashboard refreshes this on normal report polls. The reserved arena-meter-v1 records are excluded from job history. Counts from the two sources overlap and are displayed independently.
+
 ### Animated workspace
 
 The Hermes workspace replays newly received pilot reports at one of five stations. Each replay is a short illustration. The reporter sends results after execution, so the animation cannot establish that a job is still running. Select a station or choose **Replay station** in an activity record to watch it again. With no record, a station plays an explicitly labeled preview. The link /#preview-code previews the Code station without a key. No preview or replay triggers a job. Reduced motion disables automatic playback.
