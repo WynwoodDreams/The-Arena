@@ -101,7 +101,7 @@
     }
     const all=source.projects;
     const checked=all.filter(p=>p.lastCommit).length;
-    $("cmd-project-status").textContent=checked+" verified public repositories · "+all.length+" tracked projects · "+dateLabel(source.checkedAt);
+    $("cmd-project-status").textContent=checked+" verified repositories · "+all.length+" tracked projects · "+dateLabel(source.checkedAt);
     renderLanes(all);
     renderSummary(all);
     const q=$("cmd-project-search").value.trim().toLowerCase();
@@ -112,8 +112,8 @@
       const lane=laneOf(p);
       const app=https(p.url),repo=https(p.repository);
       const vercel=deploy?.url&&/^https:\/\/vercel\.com(\/|$)/i.test(deploy.url)?deploy.url:null;
-      const detail=commit?(commit.message||"No commit message"):p.repository?"GitHub commit data not available":"Website only. No linked repository.";
-      const when=commit?"Committed "+ago(commit.at)+" · "+commit.sha:p.repository?"Public GitHub data unavailable":"";
+      const detail=commit?(p.private?"Private repository. Commit details are hidden.":commit.message||"No commit message"):p.repository?"GitHub commit data not available":"Website only. No linked repository.";
+      const when=commit?"Committed "+ago(commit.at)+(commit.sha?" · "+commit.sha:""):p.repository?"GitHub data unavailable":"";
       const authors=[...new Set((p.recentCommits||[]).map(c=>c.author).filter(Boolean))].slice(0,4);
       const site=(window.ARENA_SITES||[]).some(s=>s.id===p.id)?siteHealth(p.id):null;
       return '<article class="forge-row" data-lane="'+lane+'"><i class="forge-row-dot" style="--dot:'+esc(p.color||"#8d97aa")+'"></i><div class="forge-row-main"><h3>'+esc(p.name)+' <small>'+esc(p.category||"Creative project")+'</small></h3><p class="forge-row-title">'+esc(detail)+'</p><div class="forge-row-meta">'+(when?'<span>'+esc(when)+'</span>':"")+

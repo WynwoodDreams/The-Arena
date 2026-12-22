@@ -1,4 +1,6 @@
 // Read-only GitHub and Vercel status for the public project registry.
+// This route needs no access key, so private repositories expose only the last
+// commit time and the deployment state.
 // No database, scheduled jobs, or new paid integrations.
 const sites = require("../../connections.js");
 
@@ -43,6 +45,26 @@ async function githubGet(path) {
   return response.json();
 }
 
+// Without a token GitHub refuses private repositories. With one, only an
+// explicit "private: false" is treated as public.
+async function isPrivate(slug) {
+  if (!process.env.GITHUB_TOKEN) return false;
+  try {
+    return (await githubGet(slug)).private !== false;
+  } catch {
+    return true;
+  }
+}
+
+function redact(result) {
+  result.private = true;
+  if (result.lastCommit) result.lastCommit = { at: result.lastCommit.at };
+  result.recentCommits = [];
+  result.codeActivity = null;
+  if (result.deployment) result.deployment.url = null;
+  return result;
+}
+
 function validExternalUrl(value) {
   try {
     const url = new URL(value);
@@ -69,6 +91,7 @@ async function inspect(source) {
     return result;
   }
   const slug = encodeURIComponent(match[1]) + "/" + encodeURIComponent(match[2]);
+  const hidden = await isPrivate(slug);
   try {
     const commits = await githubGet(slug + "/commits?per_page=" + RECENT_COMMITS);
     const commit = Array.isArray(commits) ? commits[0] : null;
@@ -117,7 +140,7 @@ async function inspect(source) {
   } catch {
     result.error = "GitHub data unavailable or repository is not public.";
   }
-  return result;
+  return hidden ? redact(result) : result;
 }
 
 module.exports = async function handler(req, res) {
@@ -130,7 +153,7 @@ module.exports = async function handler(req, res) {
     const projects = await Promise.all(projectSources.map(inspect));
     return res.status(200).json({
       success: true,
-      source: "GitHub public repository commits, per-commit line counts, and Vercel GitHub statuses",
+      source: "GitHub repository commits, per-commit line counts, and Vercel GitHub statuses",
       checkedAt: new Date().toISOString(),
       projects
     });
