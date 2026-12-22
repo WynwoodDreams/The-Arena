@@ -204,3 +204,30 @@ test("decisions: writes need the access key when one is configured", async () =>
   await sync(req({ body: { decisions: [] } }), res);
   assert.equal(res.statusCode, 401);
 });
+
+test("projects: private repositories expose only commit time and deploy state", async () => {
+  const projects = require("../api/projects/status");
+  global.fetch = async (url) => {
+    const json = /\/commits\?per_page=/.test(url)
+      ? [{ sha: "abcdef10000000", commit: { message: "secret plan", committer: { date: "2026-10-01T00:00:00Z" }, author: { name: "Dev" } }, author: { login: "dev" } }]
+      : /\/status$/.test(url) ? { statuses: [{ context: "Vercel", state: "success", target_url: "https://vercel.com/secret" }] }
+      : /\/commits\//.test(url) ? { stats: { additions: 10, deletions: 4 } }
+      : { private: !/\/COB$/i.test(url) };
+    return { ok: true, status: 200, json: async () => json };
+  };
+  process.env.GITHUB_TOKEN = "test-token";
+  const res = fakeRes();
+  try {
+    await projects({ method: "GET" }, res);
+  } finally {
+    delete process.env.GITHUB_TOKEN;
+  }
+  const hidden = res.body.projects.find(p => p.private);
+  assert.deepEqual(hidden.lastCommit, { at: "2026-10-01T00:00:00Z" });
+  assert.deepEqual(hidden.recentCommits, []);
+  assert.equal(hidden.codeActivity, null);
+  assert.deepEqual(hidden.deployment, { provider: "Vercel", status: "success", url: null });
+  assert.doesNotMatch(JSON.stringify(hidden), /secret|abcdef1|"dev"/);
+  const open = res.body.projects.find(p => p.id === "cob");
+  assert.equal(open.recentCommits[0].message, "secret plan");
+});

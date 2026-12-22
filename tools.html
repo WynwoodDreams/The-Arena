@@ -165,7 +165,7 @@ function renderColumns(){
     else groups[0][1].push({title:w.name,detail:w.detail+(r.status==='Failed'?' Last request failed: '+r.message:' Start from the inspector.')});
    });
   }
-  if(a.id==='forge')forgeProjects.forEach(p=>{const live=window.ArenaCommand?.project?.(p.id);const c=live?.lastCommit;const d=live?.deployment;const act=live?.codeActivity;const detail=c?('Last commit '+c.sha+' · '+(c.message||'No message')+(d?' · Vercel: '+d.status:' · Vercel: unverified')+(act&&act.counted?' · +'+act.additions+' −'+act.deletions+' in '+act.counted+' recent commits':'')):p.category+' · Linked project. GitHub data not loaded yet.';groups[0][1].push({title:p.name,detail,url:p.url,repository:p.repository})});
+  if(a.id==='forge')forgeProjects.forEach(p=>{const live=window.ArenaCommand?.project?.(p.id);const c=live?.lastCommit;const d=live?.deployment;const act=live?.codeActivity;const detail=c?('Last commit '+(live.private?'in a private repository':c.sha+' · '+(c.message||'No message'))+(d?' · Vercel: '+d.status:' · Vercel: unverified')+(act&&act.counted?' · +'+act.additions+' −'+act.deletions+' in '+act.counted+' recent commits':'')):p.category+' · Linked project. GitHub data not loaded yet.';groups[0][1].push({title:p.name,detail,url:p.url,repository:p.repository})});
   if(a.id==='scout'&&['Running','Started','Unknown'].includes(scoutRun.status))groups[1][1].push({title:'AI Jobs Monitor request',detail:scoutRun.status==='Started'?'Accepted by n8n. Awaiting final result.':scoutRun.message||'Request running.'});
   state.inbox.filter(i=>i.agent===a.id).slice(0,12).forEach(i=>groups[i.status==='pending'?2:3][1].push({title:i.title,detail:i.status==='pending'?i.detail:'Decision: '+i.status+' · '+time(i.decisionAt)}));
  }
