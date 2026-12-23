@@ -4,14 +4,29 @@
   const el = name => document.getElementById('meter-' + name);
   const source = el('source');
   const canvas = el('waves');
-  const number = n => n.toLocaleString('en-US');
+  const number = (n, digits = 0) => n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const date = t => new Date(t).toLocaleString('en-US', {
     timeZone: window.Pilot.zone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
   });
-  let key = '', version = 0, band = 'total', selected = '';
-  let reports = [], saved = null, received = '', preview = null, plotted = [];
+  const D = window.MeterData;
+  const money = n => '$' + (n && n < 1 ? n.toFixed(n < .01 ? 4 : 3) : number(Number(n.toFixed(2)), 2));
+  const time = ms => ms < 1000 ? Math.round(ms) + ' ms' : ms < 90000 ? (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s' : (ms / 60000).toFixed(1) + ' min';
+  const plural = (n, word) => number(n) + ' ' + word + (n === 1 ? '' : 's');
+  const day = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  // has: how many runs reported this figure. Without any, the wave says so instead of showing zero.
+  const measures = {
+    cost: { label: 'Cost', show: money, has: 'priced' }, tokens: { label: 'Tokens', show: number, has: 'counted' },
+    count: { label: 'Reports', show: number, has: 'count' }, flagged: { label: 'Problems', show: number, has: 'count' }, ms: { label: 'Run time', show: time, has: 'timed' }
+  };
+  const bands = { total: { label: 'Total', show: number }, input: { label: 'Input', show: number }, output: { label: 'Output', show: number } };
+  const cuts = { model: 'Model', task: 'Task', day: 'Day', agent: 'Agent' };
+  let key = '', version = 0, band = '', by = 'model', days = 30, selected = '', openRow = () => {};
+  let reports = [], saved = null, received = '', preview = null, plotted = [], hover = -1, scope = [];
   let shown = '';
   let userSelected = false, picked = false, grow = 1, growFrom = 0, growFrame = 0;
+  // The budget is the operator's own number for this browser. Nothing about usage is stored.
+  let budget = 0;
+  try { budget = Math.max(0, Number(localStorage.getItem('arena-meter-budget')) || 0); } catch {}
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   // The waves rise from the baseline whenever what they measure changes.
   function rise() {
@@ -53,22 +68,17 @@
     history.replaceState(null, '', '#meter');
   }
 
-  function byModel() {
-    const grouped = new Map();
-    for (const row of reports) {
-      const name = String(row.model || '').trim() || 'Unspecified model';
-      const entry = grouped.get(name) || {name, count:0, total:0};
-      entry.count++;
-      entry.total += row.token_usage;
-      grouped.set(name, entry);
-    }
-    return [...grouped.values()].sort((a,b) => b.total - a.total);
-  }
+  const make = (tag, text, props) => Object.assign(document.createElement(tag), text === undefined ? {} : { textContent: text }, props);
+  const isSnapshot = () => source.value === 'snapshot';
+  const label = row => by === 'day' && !isSnapshot() ? day(row.key) : row.key;
+  const measure = () => (isSnapshot() ? bands : measures)[band];
+  const known = row => isSnapshot() || row[measure().has] > 0 || !row.count;
+  const figure = row => known(row) ? measure().show(row[band]) : 'Not reported';
 
   const left = 24;
   function paint() {
     if (!plotted.length || el('body').hidden) return;
-    const width = Math.max(el('scroll').clientWidth, 150 * plotted.length + left * 2);
+    const width = Math.max(el('scroll').clientWidth, (by === 'day' && !isSnapshot() ? 92 : 150) * plotted.length + left * 2);
     const slot = (width - 2 * left) / plotted.length;
     const ratio = Math.min(2, devicePixelRatio || 1, 16000 / width);
     const ctx = canvas.getContext('2d');
@@ -76,7 +86,7 @@
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(240 * ratio);
     ctx.scale(ratio,ratio);
-    const max = Math.max(1,...plotted.map(row => row[band]));
+    const max = Math.max(...plotted.map(row => row[band])) || 1;
     const baseline = 203;
     for (const y of [44,97,150,baseline]) {
       ctx.fillStyle = '#222b30';
@@ -86,8 +96,8 @@
       const x = left + slot * i;
       const apex = x + slot * .29;
       const height = row[band] / max * 159 * grow;
-      const active = row.name === selected;
-      ctx.fillStyle = active ? '#00eff3' : '#d4dedf';
+      const active = row.key === selected;
+      ctx.fillStyle = active ? '#00eff3' : i === hover ? '#ffffff' : '#d4dedf';
       for (let offset=0; offset<slot; offset+=4) {
         const t = offset / slot;
         const shape = t < .29 ? (1 - Math.cos(Math.PI * t / .29)) / 2
@@ -101,92 +111,196 @@
       ctx.globalAlpha = 1;
       ctx.textAlign = 'center';
       ctx.font = '500 14px Plex, monospace';
-      ctx.fillText(number(Math.round(row[band] * grow)),apex,baseline-height-13,slot*.55);
+      ctx.textAlign = 'left';
+      const value = known(row) ? measure().show(['cost','ms'].includes(band) ? row[band] * grow : Math.round(row[band] * grow)) : 'Not reported';
+      ctx.font = `500 ${known(row) ? 14 : 11}px Plex, monospace`;
+      // Centered on the peak, but never past the start of its own slot.
+      ctx.fillText(value,Math.max(x,apex - ctx.measureText(value).width / 2),baseline-height-13,slot-8);
       ctx.beginPath();
       ctx.arc(apex,baseline-height,4,0,Math.PI*2);
       ctx.fill();
       ctx.font = '500 11px Plex, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(row.name,x,baseline+22,slot-10);
+      ctx.fillText(label(row),x,baseline+22,slot-10);
     });
   }
 
-  function selectModel(name) {
+  function pick(name) {
     selected = name;
-    for (const button of el('models').children) {
-      button.setAttribute('aria-pressed', String(button.textContent === name));
+    const row = plotted.find(item => item.key === name);
+    el('picked').textContent = row ? label(row) : '';
+    el('runs').replaceChildren();
+    if (!row) { el('readout').textContent = ''; return paint(); }
+    el('readout').textContent = isSnapshot() ?
+      `${plural(row.count, 'session')}, ${number(row.input)} input and ${number(row.output)} output tokens` :
+      [plural(row.count, 'report'), row.priced ? money(row.cost) + ' reported' : 'no cost reported', row.counted ? number(row.tokens) + ' tokens' : 'no tokens reported',
+        ...(row.timed ? [time(row.ms / row.timed) + ' average run'] : []), plural(row.flagged, 'problem')].join(', ');
+    if (!isSnapshot()) for (const r of row.rows.slice(0, 4)) {
+      const button = make('button', undefined, { type: 'button', onclick: () => openRow(r) });
+      const cost = Number(r.cost) > 0 ? money(Number(r.cost)) : r.token_usage > 0 ? number(r.token_usage) + ' tokens' : '';
+      button.append(make('span', D.taskOf(r)), make('small', date(r.created_at) + (cost ? ', ' + cost : '')), make('em', D.flagged(r) ? 'Problem' : ''));
+      el('runs').append(button);
     }
-    const row = plotted.find(item => item.name === name);
-    if (row) {
-      const detail = row.input === undefined ? number(row.count) + ' reports' :
-        number(row.count) + ' sessions · ' + number(row.input) + ' input · ' + number(row.output) + ' output';
-      el('readout').textContent = row.name + ' · ' + detail + ' · ' + number(row.total) + ' tokens';
-    }
+    canvas.setAttribute('aria-label', `${measure().label} by ${cuts[by].toLowerCase()}. ${label(row)}: ${figure(row)}. Use the arrow keys to move between waves.`);
     paint();
+  }
+
+  function stat(name, value, note, extra) {
+    const box = make('div');
+    const dd = make('dd', value);
+    if (value === 'Not reported') dd.className = 'unknown';
+    box.append(make('dt', name), dd, make('p', note));
+    if (extra) box.append(extra);
+    el('stats').append(box);
+  }
+
+  function drawStats(rows) {
+    el('stats').replaceChildren();
+    if (isSnapshot()) {
+      const sum = k => plotted.reduce((n, row) => n + row[k], 0);
+      if (!plotted.length) return;
+      stat('Sessions', number(sum('count')), 'Since Hermes started counting');
+      stat('Input tokens', number(sum('input')), 'What the models read');
+      stat('Output tokens', number(sum('output')), 'What the models wrote');
+      return;
+    }
+    const s = D.summarize(rows), m = D.month(reports, Date.now());
+    const of = n => `From ${n} of ${plural(s.ai, 'AI run')}`;
+    stat('Cost', s.priced ? money(s.cost) : 'Not reported', s.ai ? of(s.priced) : 'No AI runs in this range');
+    const edit = make('button', budget ? 'Change budget' : 'Set a budget', { type: 'button', className: 'text-btn' });
+    edit.onclick = () => {
+      const form = make('form'), input = make('input', undefined, { type: 'number', min: '0', step: 'any', value: budget || '', inputMode: 'decimal' });
+      input.setAttribute('aria-label', 'Monthly budget in dollars, blank for none');
+      form.append(make('span', '$'), input, make('button', 'Save', { className: 'text-btn' }));
+      form.onsubmit = e => {
+        e.preventDefault(); budget = Math.max(0, Number(input.value) || 0);
+        try { budget ? localStorage.setItem('arena-meter-budget', budget) : localStorage.removeItem('arena-meter-budget'); } catch {}
+        render();
+      };
+      edit.replaceWith(form); input.focus();
+    };
+    stat('This month', m.priced ? money(m.cost) : 'Not reported', (m.priced ? 'On pace for ' + money(m.projected) : 'No cost to project yet') + (budget ? `, budget ${money(budget)}` : ''), edit);
+    stat('Tokens', s.counted ? number(s.tokens) : 'Not reported', s.ai ? of(s.counted) : 'No AI runs in this range');
+    stat('Reports', number(s.count), `${s.ai} used AI`);
+    stat('Problems', number(s.flagged), s.count ? Math.round(s.flagged / s.count * 100) + '% of reports' : '');
+    stat('Average run', s.timed ? time(s.ms / s.timed) : 'Not reported', s.timed ? `${time(s.ms)} in total` : 'No run times sent');
+  }
+
+  function drawDecisions(rows) {
+    el('decide').hidden = isSnapshot();
+    el('calls').replaceChildren();
+    if (isSnapshot()) return;
+    const list = D.decisions(rows, { now: Date.now(), budget, all: reports, money });
+    if (!list.length) el('calls').append(make('p', 'Nothing in these reports needs a decision.'));
+    for (const d of list) {
+      const button = make('button', undefined, { type: 'button', className: d.level });
+      button.append(make('strong', d.title), make('span', d.text));
+      button.onclick = () => {
+        by = d.by; picked = true;
+        band = d.by === 'task' && !d.key && D.summarize(scope).priced ? 'cost' : 'count';
+        if (d.key) selected = d.key;
+        render();
+        const i = plotted.findIndex(row => row.key === selected);
+        el('scroll').scrollLeft = i / plotted.length * canvas.clientWidth - 40;
+        el('controls').scrollIntoView({ block: 'nearest' });
+      };
+      el('calls').append(button);
+    }
+  }
+
+  function drawTable() {
+    const columns = isSnapshot() ? [['Sessions', r => number(r.count)], ['Input', r => number(r.input)], ['Output', r => number(r.output)]] :
+      Object.entries(measures).map(([k, v]) => [v.label, r => r[v.has] || !r.count ? v.show(r[k]) : 'Not reported']);
+    const table = make('table'), head = table.createTHead().insertRow(), body = table.createTBody();
+    for (const name of [isSnapshot() ? 'Model' : cuts[by], ...columns.map(c => c[0])]) head.append(make('th', name, { scope: 'col' }));
+    for (const row of plotted) {
+      const line = body.insertRow();
+      line.append(make('th', label(row), { scope: 'row' }), ...columns.map(c => make('td', c[1](row))));
+    }
+    el('table').querySelector('div').replaceChildren(table);
+  }
+
+  function segments(node, entries, current, choose, off = () => false) {
+    node.replaceChildren(...entries.map(([id, text]) => {
+      const button = make('button', text, { type: 'button', disabled: off(id), onclick: () => { choose(id); picked = true; render(); node.querySelector(`[data-id=${id}]`)?.focus(); } });
+      button.dataset.id = id;
+      button.setAttribute('aria-pressed', String(id === current));
+      if (off(id)) button.title = 'No report in this range carries this figure';
+      return button;
+    }));
   }
 
   function render() {
     if (!key) return;
-    const snapshotMode = source.value === 'snapshot';
-    const snapshot = preview || saved;
-    if (snapshotMode ? band === 'count' : band !== 'count') band = 'total';
+    const snapshotMode = isSnapshot(), snapshot = preview || saved;
     el('body').hidden = false;
     el('lock').hidden = true;
     el('tools').hidden = false;
+    el('range').hidden = el('by').hidden = snapshotMode;
     el('confirm').hidden = !preview || !snapshotMode;
-    plotted = snapshotMode ? (snapshot?.models || []).map(([name,count,input,output]) =>
-      ({name,count,input,output,total:input+output})) : byModel();
-    // Reports that carry no token counts still say which model wrote them, so the waves count reports.
-    const noTokens = !snapshotMode && plotted.length && !plotted.some(row => row.total);
-    if (noTokens && !picked) band = 'count';
-    el('bands').hidden = snapshotMode ? !snapshot : !plotted.length;
-    for (const button of el('bands').children) {
-      const b = button.dataset.band;
-      button.hidden = snapshotMode ? b === 'count' : b === 'input' || b === 'output';
-      if (b === 'total') button.textContent = snapshotMode ? 'Total' : 'Tokens';
-      button.setAttribute('aria-pressed',String(b === band));
+    for (const button of el('range').children) button.setAttribute('aria-pressed', String(Number(button.dataset.days) === days));
+    const rows = scope = D.within(reports, days, Date.now());
+    const s = D.summarize(rows);
+    if (snapshotMode) {
+      if (!bands[band]) band = 'total';
+      plotted = (snapshot?.models || []).map(([key,count,input,output]) => ({key,count,input,output,total:input+output}));
+    } else {
+      // Open on what matters most among the figures the reports really carry.
+      if (!measures[band] || !picked || !s[measures[band].has]) band = ['cost','tokens','count'].find(k => s[measures[k].has]) || 'count';
+      plotted = D.groups(rows, by, Date.now());
     }
-    const total = plotted.reduce((sum,row) => sum + row[band],0);
-    const count = plotted.reduce((sum,row) => sum + row.count,0);
-    el('unit').textContent = (band === 'count' ? 'Reports by model, ' : (band === 'total' ? 'Tokens' : band === 'input' ? 'Input tokens' : 'Output tokens') + ' across ') + number(count) + (snapshotMode ? ' sessions' : ' loaded reports');
-    el('total').textContent = plotted.length ? number(total) : 'None yet';
+    if (snapshotMode || by !== 'day') plotted.sort((a,b) => b[band] - a[band] || b.count - a.count);
+    segments(el('bands'), Object.entries(snapshotMode ? bands : measures).map(([k,v]) => [k,v.label]), band, id => { band = id; }, id => !snapshotMode && !s[measures[id].has]);
+    const agents = new Set(reports.map(window.Pilot.agentName)).size;
+    segments(el('by'), Object.entries(cuts).filter(([k]) => k !== 'agent' || agents > 1).map(([k,v]) => [k,'By ' + v.toLowerCase()]), by, id => { by = id; });
+    drawStats(rows);
+    drawDecisions(rows);
+    const oldest = rows.at(-1);
     el('stamp').textContent = snapshotMode ?
-      (preview ? 'Snapshot preview · Unsaved' : saved ? 'Received ' + date(received) + ' ET' : 'Awaiting Hermes snapshot') :
-      (reports.length ? 'Knox’s reports, latest ' + date(reports[0].created_at) + ' ET' : 'Arena reports');
-    el('settings').textContent = noTokens && band === 'count' ? 'These reports carry no token counts, so the waves show how many reports each model wrote. Import a snapshot for token totals.' : '';
-    if (snapshotMode && snapshot) {
-      const rules = Object.entries(snapshot.settings).map(([k,v]) => k + ' = ' + v);
-      el('settings').textContent = rules.length ? 'Guardrails · ' + rules.join(' · ') : 'No supported guardrail values in this snapshot.';
+      (preview ? 'Snapshot preview, not saved' : saved ? 'Received ' + date(received) + ' ET' : 'Awaiting Hermes snapshot') :
+      (oldest ? `Loaded reports from ${date(oldest.created_at)} to ${date(rows[0].created_at)} ET` : 'No reports in this range');
+    const rules = Object.entries(snapshotMode && snapshot ? snapshot.settings : {}).map(([k,v]) => k + ' = ' + v);
+    el('settings').textContent = rules.length ? 'Guardrails: ' + rules.join(', ') : '';
+    const empty = !plotted.length;
+    el('scroll').hidden = el('table').hidden = el('controls').hidden = empty;
+    el('lower').hidden = empty;
+    el('empty').hidden = !empty;
+    el('empty').textContent = snapshotMode ? 'Import a Hermes snapshot to see input and output tokens by model.' : 'No reports in this range. Choose a longer one.';
+    if (empty) return;
+    if (!plotted.some(row => row.key === selected)) selected = (by === 'day' && !snapshotMode ? plotted.at(-1) : plotted[0]).key;
+    drawTable();
+    pick(selected);
+    const drawn = source.value + by + band + plotted.map(row => row.key + row[band]).join();
+    if (drawn !== shown) {
+      shown = drawn; rise();
+      if (by === 'day' && !snapshotMode) el('scroll').scrollLeft = canvas.clientWidth;
     }
-    el('scroll').hidden = !total;
-    el('models').replaceChildren();
-    if (!plotted.length || !total) {
-      el('readout').textContent = snapshotMode ?
-        (snapshot ? 'No tokens in this selection.' : 'Import a Hermes snapshot to see input and output by model.') :
-        'No positive token counts in Knox’s loaded reports. Import a snapshot to see session totals.';
-      return;
-    }
-    if (!plotted.some(row => row.name === selected)) selected = plotted[0].name;
-    for (const row of plotted) {
-      const button = document.createElement('button');
-      button.textContent = row.name;
-      button.onclick = () => selectModel(row.name);
-      el('models').append(button);
-    }
-    selectModel(selected);
-    const drawn = source.value + band + plotted.map(row => row.name + row[band]).join();
-    if (drawn !== shown) { shown = drawn; rise(); }
   }
 
-  canvas.onclick = event => {
-    const i = Math.floor((event.offsetX-left)/(canvas.clientWidth-2*left)*plotted.length);
-    if (plotted[i]) selectModel(plotted[i].name);
+  const at = event => Math.floor((event.offsetX-left)/(canvas.clientWidth-2*left)*plotted.length);
+  canvas.onclick = event => { const row = plotted[at(event)]; if (row) pick(row.key); };
+  canvas.onpointermove = event => {
+    if (event.pointerType === 'touch') return;
+    const i = at(event), row = plotted[i], tip = el('tip');
+    tip.hidden = !row;
+    if (!row) return canvas.onpointerleave();
+    tip.replaceChildren(make('strong', figure(row)), make('span', label(row)), make('span', isSnapshot() ? plural(row.count, 'session') : `${plural(row.count, 'report')}, ${plural(row.flagged, 'problem')}`));
+    const box = el('scroll');
+    tip.style.left = Math.max(box.scrollLeft + 8, Math.min(event.offsetX + 16, box.scrollLeft + box.clientWidth - tip.offsetWidth - 8)) + 'px';
+    if (i !== hover) { hover = i; paint(); }
+  };
+  canvas.onpointerleave = () => { el('tip').hidden = true; if (hover !== -1) { hover = -1; paint(); } };
+  canvas.onkeydown = event => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const next = step && plotted[plotted.findIndex(row => row.key === selected) + step];
+    if (!next) return;
+    event.preventDefault();
+    pick(next.key);
+    el('scroll').scrollLeft = plotted.indexOf(next) / plotted.length * canvas.clientWidth - 40;
   };
   new ResizeObserver(paint).observe(el('scroll'));
   source.onchange = () => { userSelected = true; render(); };
-  el('bands').onclick = event => {
-    if (event.target.dataset.band) { band = event.target.dataset.band; picked = true; render(); }
-  };
+  el('range').onclick = event => { if (event.target.dataset.days) { days = Number(event.target.dataset.days); render(); } };
   el('import').onclick = () => {
     el('editor').hidden = !el('editor').hidden;
     if (!el('editor').hidden) el('data').focus();
@@ -247,8 +361,9 @@
 
   window.ArenaMeter = {
     refresh,
-    reports(rows) {
-      reports = rows.filter(row => window.Pilot.isHermes(row) && Number.isSafeInteger(row.token_usage) && row.token_usage >= 0);
+    reports(rows, open) {
+      openRow = open;
+      reports = D.mine(rows);
       render();
       if (focusMeter) {
         focusMeter = false;
@@ -259,14 +374,15 @@
       version++;
       key = selected = received = '';
       saved = preview = null;
-      reports = plotted = [];
+      reports = plotted = scope = [];
       userSelected = picked = false; shown = '';
-      band = 'total';
+      band = ''; by = 'model'; days = 30;
       source.value = 'reports';
       el('lock').hidden = false;
       el('tools').hidden = el('body').hidden = el('editor').hidden = true;
       el('data').value = '';
-      for (const id of ['unit','models','readout','total','settings','stamp','message']) el(id).replaceChildren();
+      for (const id of ['stats','bands','by','picked','readout','runs','calls','empty','settings','stamp','message','tip']) el(id).replaceChildren();
+      el('table').querySelector('div').replaceChildren(); el('table').open = false;
       canvas.width = 0;
     }
   };

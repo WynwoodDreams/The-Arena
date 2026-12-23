@@ -14,7 +14,14 @@ The root dashboard is a read-only view of the pilot agent, Knox. His reports arr
 
 ### Meter
 
-Open /#meter after unlocking. Arena reports groups the token counts from Knox's loaded reports by model. Load older history to include more reports. Hermes snapshot displays cumulative session counts, input and output tokens, and supported configured limits. Each wave is one model. Select a wave or its model button for details.
+Open /#meter after unlocking. It answers what the agents cost, where that goes and what needs a decision, from the reports loaded in the browser.
+
+- **Figures:** cost, this month with a projection and an optional budget (kept in this browser), tokens, reports, problems and average run time. A figure no report carried reads **Not reported**, never zero.
+- **Waves:** choose what they measure (cost, tokens, reports, problems, run time) and what each wave is (model, task, day, and agent once there is more than one). Select a wave for its latest reports; **View as a table** has the same numbers.
+- **Worth a decision** (`meter-data.js`): spending over or on pace to pass the budget, AI runs with no cost, the same problem three or more reports in a row, a task costing over 1.5 times more per run than the week before, and runs that named no model. Selecting one shows the waves behind it.
+- **Not covered:** talking to Knox (Anthropic) and his voice (ElevenLabs) are billed separately and are not logged here.
+
+Hermes snapshot shows cumulative session counts, input and output tokens, and supported configured limits.
 
 Import snapshot accepts the output of meter.snapshot() or JSON from the Hostinger collector. Preview and save to share the latest snapshot with other Arena key holders. Locking clears the preview. A reporter can send the same JSON directly to POST /api/activity/meter with the existing x-arena-key header. Each models entry contains the model name, session count, input tokens and output tokens in order. Settings are optional. GET on the same authenticated route returns the latest snapshot and its receipt time. The dashboard refreshes this on normal report polls. The reserved arena-meter-v1 records are excluded from job history. Counts from the two sources overlap and are displayed independently.
 
