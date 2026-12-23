@@ -10,7 +10,17 @@
   });
   let key = '', version = 0, band = 'total', selected = '';
   let reports = [], saved = null, received = '', preview = null, plotted = [];
-  let userSelected = false;
+  let shown = '';
+  let userSelected = false, picked = false, grow = 1, growFrom = 0, growFrame = 0;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  // The waves rise from the baseline whenever what they measure changes.
+  function rise() {
+    cancelAnimationFrame(growFrame);
+    if (still.matches) { grow = 1; paint(); return; }
+    growFrom = performance.now();
+    const tick = now => { const t = Math.min(1,(now - growFrom) / 800); grow = 1 - (1 - t) ** 4; paint(); if (t < 1) growFrame = requestAnimationFrame(tick); };
+    growFrame = requestAnimationFrame(tick);
+  }
   let focusMeter = location.hash === '#meter' || location.hash.startsWith('#meter=');
 
   // Handle both JSON and the simple tuple representation printed by meter.snapshot().
@@ -75,7 +85,7 @@
     plotted.forEach((row,i) => {
       const x = left + slot * i;
       const apex = x + slot * .29;
-      const height = row[band] / max * 159;
+      const height = row[band] / max * 159 * grow;
       const active = row.name === selected;
       ctx.fillStyle = active ? '#00eff3' : '#d4dedf';
       for (let offset=0; offset<slot; offset+=4) {
@@ -91,7 +101,7 @@
       ctx.globalAlpha = 1;
       ctx.textAlign = 'center';
       ctx.font = '500 14px Plex, monospace';
-      ctx.fillText(number(row[band]),apex,baseline-height-13,slot*.55);
+      ctx.fillText(number(Math.round(row[band] * grow)),apex,baseline-height-13,slot*.55);
       ctx.beginPath();
       ctx.arc(apex,baseline-height,4,0,Math.PI*2);
       ctx.fill();
@@ -119,25 +129,31 @@
     if (!key) return;
     const snapshotMode = source.value === 'snapshot';
     const snapshot = preview || saved;
-    if (!snapshotMode) band = 'total';
+    if (snapshotMode ? band === 'count' : band !== 'count') band = 'total';
     el('body').hidden = false;
     el('lock').hidden = true;
     el('tools').hidden = false;
     el('confirm').hidden = !preview || !snapshotMode;
-    el('bands').hidden = !snapshotMode || !snapshot;
-    for (const button of el('bands').children) {
-      button.setAttribute('aria-pressed',String(button.dataset.band === band));
-    }
     plotted = snapshotMode ? (snapshot?.models || []).map(([name,count,input,output]) =>
       ({name,count,input,output,total:input+output})) : byModel();
+    // Reports that carry no token counts still say which model wrote them, so the waves count reports.
+    const noTokens = !snapshotMode && plotted.length && !plotted.some(row => row.total);
+    if (noTokens && !picked) band = 'count';
+    el('bands').hidden = snapshotMode ? !snapshot : !plotted.length;
+    for (const button of el('bands').children) {
+      const b = button.dataset.band;
+      button.hidden = snapshotMode ? b === 'count' : b === 'input' || b === 'output';
+      if (b === 'total') button.textContent = snapshotMode ? 'Total' : 'Tokens';
+      button.setAttribute('aria-pressed',String(b === band));
+    }
     const total = plotted.reduce((sum,row) => sum + row[band],0);
     const count = plotted.reduce((sum,row) => sum + row.count,0);
-    el('unit').textContent = (band === 'total' ? 'Tokens' : band === 'input' ? 'Input tokens' : 'Output tokens') + ' across ' + number(count) + (snapshotMode ? ' sessions' : ' loaded reports');
+    el('unit').textContent = (band === 'count' ? 'Reports by model, ' : (band === 'total' ? 'Tokens' : band === 'input' ? 'Input tokens' : 'Output tokens') + ' across ') + number(count) + (snapshotMode ? ' sessions' : ' loaded reports');
     el('total').textContent = plotted.length ? number(total) : 'None yet';
     el('stamp').textContent = snapshotMode ?
       (preview ? 'Snapshot preview · Unsaved' : saved ? 'Received ' + date(received) + ' ET' : 'Awaiting Hermes snapshot') :
       (reports.length ? 'Knox’s reports, latest ' + date(reports[0].created_at) + ' ET' : 'Arena reports');
-    el('settings').textContent = '';
+    el('settings').textContent = noTokens && band === 'count' ? 'These reports carry no token counts, so the waves show how many reports each model wrote. Import a snapshot for token totals.' : '';
     if (snapshotMode && snapshot) {
       const rules = Object.entries(snapshot.settings).map(([k,v]) => k + ' = ' + v);
       el('settings').textContent = rules.length ? 'Guardrails · ' + rules.join(' · ') : 'No supported guardrail values in this snapshot.';
@@ -158,6 +174,8 @@
       el('models').append(button);
     }
     selectModel(selected);
+    const drawn = source.value + band + plotted.map(row => row.name + row[band]).join();
+    if (drawn !== shown) { shown = drawn; rise(); }
   }
 
   canvas.onclick = event => {
@@ -167,7 +185,7 @@
   new ResizeObserver(paint).observe(el('scroll'));
   source.onchange = () => { userSelected = true; render(); };
   el('bands').onclick = event => {
-    if (event.target.dataset.band) { band = event.target.dataset.band; render(); }
+    if (event.target.dataset.band) { band = event.target.dataset.band; picked = true; render(); }
   };
   el('import').onclick = () => {
     el('editor').hidden = !el('editor').hidden;
@@ -242,7 +260,7 @@
       key = selected = received = '';
       saved = preview = null;
       reports = plotted = [];
-      userSelected = false;
+      userSelected = picked = false; shown = '';
       band = 'total';
       source.value = 'reports';
       el('lock').hidden = false;
