@@ -30,6 +30,8 @@ REPOS = [
     ("MDPD Dashboard", "-mdpd-dashboard"), ("Miami Environmental Intel", "mia-environmental-intel"),
     ("Grants MIA", "Grants-Mia"), ("Miami Control Room", "miami-control-room"),
 ]
+# A small model that follows instructions reliably. gpt-oss-20b misfired on the morning brief.
+MODEL = "anthropic/claude-haiku-4-5"
 WRITINGS = ("Weekly story", "Build in public", "Morning brief")
 RULES = ("Use only the facts below. Do not use tools, browse or run commands. Never invent a number, "
          "name or cause. Plain text only, no markdown, no hashtags, no emoji.\n\n")
@@ -143,7 +145,7 @@ def ask(prompt):
     hermes = shutil.which("hermes") or "hermes"
     with tempfile.TemporaryDirectory() as folder:
         usage_file = os.path.join(folder, "usage.json")
-        run = subprocess.run([hermes, "-z", prompt, "--usage-file", usage_file],
+        run = subprocess.run([hermes, "-m", MODEL, "-z", prompt, "--usage-file", usage_file],
                              capture_output=True, text=True, timeout=600)
         try:
             with open(usage_file, encoding="utf-8") as handle:
