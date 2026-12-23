@@ -23,7 +23,9 @@
     { title: 'Grant deadlines', hour: 8 },
     { title: 'Build status', hour: 13 }
   ];
-  const isWatch = row => watches.some(w => w.title === row.status);
+  // Text Hermes writes with its model (hermes/miasi-agent.py). Prose is never read for findings.
+  const writings = ['Weekly story', 'Build in public', 'Morning brief'];
+  const isWatch = row => watches.some(w => w.title === row.status) || writings.includes(row.status);
   function eastern(date) {
     const parts = Object.fromEntries(calendar.formatToParts(new Date(date)).map(p => [p.type, p.value]));
     return { day: [parts.year, parts.month, parts.day].join('-'), minutes: Number(parts.hour) * 60 + Number(parts.minute) };
@@ -156,6 +158,10 @@
       if (!row) continue; // Not installed yet, or no report loaded.
       if (overdue(watch,row,now)) add(row,{ kind: 'missing', text: 'No result for the latest scheduled run.', section: 'other' });
       for (const f of issues(row)) add(row,f);
+    }
+    for (const title of writings) {
+      const row = rows.find(r => isHermes(r) && r.status === title);
+      if (row && /^Could not write/.test(row.task || '')) add(row,{ kind: 'failed', text: title + ': ' + row.task, section: 'other' });
     }
     // Older distinct proposals stay open until a reviewer makes a decision.
     for (const row of rows) {
