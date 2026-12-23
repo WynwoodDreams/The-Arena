@@ -1,4 +1,5 @@
-// A side-on miniature of the Hermes floor. All drawings are local to this SVG.
+// Hermes' floor. Five stations stand three hours apart, so the floor is also the timeline of his day.
+// All drawings are local to this SVG. One unit of width is the same at every station: 200 units = 3 hours.
 (function () {
   'use strict';
   const defs = `
@@ -8,67 +9,29 @@
     <linearGradient id="glass" x2=".18" y2="1">
       <stop stop-color="#273743"/><stop offset=".46" stop-color="#05090f"/><stop offset="1" stop-color="#102331"/>
     </linearGradient>
-    <linearGradient id="steel" x2=".4" y2="1">
-      <stop stop-color="#617180"/><stop offset=".08" stop-color="#36444f"/><stop offset=".85" stop-color="#131a23"/><stop offset="1" stop-color="#2b3844"/>
+    <linearGradient id="steel" x2=".3" y2="1">
+      <stop stop-color="#3d4b56"/><stop offset=".1" stop-color="#222c34"/><stop offset="1" stop-color="#0c1115"/>
     </linearGradient>
     <linearGradient id="wall" x2="0" y2="1">
-      <stop stop-color="#141c26"/><stop offset=".68" stop-color="#0a1016"/><stop offset="1" stop-color="#213241"/>
+      <stop stop-color="#05080a" stop-opacity=".72"/><stop offset=".55" stop-color="#070b0e" stop-opacity=".95"/><stop offset="1" stop-color="#0c1216"/>
     </linearGradient>
     <linearGradient id="ground" x2="0" y2="1">
-      <stop stop-color="#121d26"/><stop offset=".08" stop-color="#2a3946"/><stop offset="1" stop-color="#0b1016"/>
+      <stop stop-color="#1a242b"/><stop offset=".3" stop-color="#10171c"/><stop offset="1" stop-color="#080b0d"/>
+    </linearGradient>
+    <linearGradient id="day" gradientUnits="userSpaceOnUse" x1="0" x2="1200">
+      <stop stop-color="#00e5e9"/><stop offset=".45" stop-color="#00e5e9"/><stop offset=".72" stop-color="#ff951b"/><stop offset=".95" stop-color="#ff3524"/>
+    </linearGradient>
+    <linearGradient id="lamp" x2="0" y2="1">
+      <stop stop-color="#8ff8ff" stop-opacity=".3"/><stop offset="1" stop-color="#00d9e6" stop-opacity="0"/>
     </linearGradient>
     <radialGradient id="aura">
       <stop stop-color="#00e7ff" stop-opacity=".45"/><stop offset="1" stop-color="#00ccff" stop-opacity="0"/>
     </radialGradient>
-    <pattern id="perforations" width="4" height="4" patternUnits="userSpaceOnUse">
-      <circle cx="1.5" cy="1.5" r="1" fill="#000" opacity=".75"/>
-    </pattern>
-    <pattern id="floor-tiles" width="90" height="27" patternUnits="userSpaceOnUse" patternTransform="skewX(-30)">
-      <path d="M0 27V0H90" stroke="#000" stroke-width="2.2" fill="none"/>
-      <path d="M1 27V1H90" stroke="#a8dfff" stroke-opacity=".15" fill="none"/>
-    </pattern>
-    <pattern id="rack" width="32" height="12" patternUnits="userSpaceOnUse">
-      <rect width="32" height="11" fill="#233342" rx="2"/>
-      <rect x="1" y="2" width="30" height="8" fill="#080f18"/>
-      <path d="M4 5h15M4 7h15" stroke="#344652"/>
-      <path d="M21 6h2" stroke="#ff8426" stroke-width="2"/>
-      <path d="M26 6h2" stroke="#61f5f3" stroke-width="2"/>
-    </pattern>
+    <clipPath id="press-mouth"><path d="M-60 0H60V93H-60Z"/></clipPath>
     <g id="racing">
       <path stroke="#04dbed" stroke-width="3" d="M0 0h22"/>
       <path stroke="#ff991c" stroke-width="3" d="M0 4h22"/>
       <path stroke="#fa4225" stroke-width="3" d="M0 8h22"/>
-    </g>
-    <g id="bay">
-      <path d="M-90 0H90V111H-90Z" fill="url(#wall)"/>
-      <path d="M-85 0V111M85 0V111M-82 17H82M-82 86H82" stroke="#080c12" stroke-width="4"/>
-      <path d="M-82 1H82M-82 20H82M-82 89H82" stroke="#304353" stroke-width="1.2"/>
-      <rect x="-54" y="4" width="108" height="8" rx="4" fill="#05090d"/>
-      <rect x="-40" y="6" width="80" height="3" rx="1.5" fill="#b3e4ee" opacity=".45" class="ceiling"/>
-      <path d="M-78 88V35L-66 24H64L78 35V88" fill="none" stroke="#32414e" stroke-width="2"/>
-      <rect x="-76" y="0" width="14" height="109" fill="url(#perforations)"/>
-      <rect x="62" y="0" width="14" height="109" fill="url(#perforations)"/>
-      <path d="M-81 40v36m162-36v36" stroke="#405361" stroke-width="4"/>
-      <path d="M-81 44v10m162-10v10" stroke="#ec7826" stroke-width="2"/>
-    </g>
-    <g id="console">
-      <rect x="-9" y="66" width="18" height="26" fill="url(#steel)"/>
-      <rect x="-56" y="22" width="112" height="61" rx="6" fill="#05080d" stroke="#526575" stroke-width="2"/>
-      <rect x="-51" y="27" width="102" height="50" rx="3" fill="#08161e" stroke="#1b3f4a"/>
-      <path d="M-49 29H48M-46 80h9" stroke="#458090" opacity=".55"/>
-      <path d="M39 80h6" stroke="#5bf2ed" stroke-width="1.5"/>
-    </g>
-    <g id="desk">
-      <path d="M-66 99H66V121H-66Z" fill="#0a1015" stroke="#354451"/>
-      <path d="M-57 104h27v13h-27zM30 104h27v13H30Z" fill="url(#rack)" opacity=".45"/>
-      <rect x="-21" y="107" width="42" height="12" fill="url(#perforations)"/>
-      <path d="M-66 89h132l9 10v5H-75v-5Z" fill="url(#steel)" stroke="#121c22" stroke-width="2"/>
-      <path d="M-74 98H74" stroke="#8297a2" stroke-width="1.5"/>
-      <path d="M-27 92h54l3 5h-60Z" fill="#071118" stroke="#4e6a73"/>
-      <path d="M-23 94h46M-24 96h48" stroke="#31818d" stroke-dasharray="3 1"/>
-      <path d="M-66 101h23m86 0h23" stroke="#24cacf" stroke-width="1.7" class="rail-light"/>
-      <rect x="47" y="80" width="18" height="11" fill="#1b2b36" stroke="#536978" rx="1"/>
-      <path d="M50 84h4m2 0h5" stroke="#ffab56" stroke-width="2"/>
     </g>
     <g id="shoe">
       <path d="M-8-3q0-9 5-10h8l9 6q3 2 2 6H-8Z" fill="url(#shell)" stroke="#0c1822" stroke-width="2"/>
@@ -80,43 +43,70 @@
       <path d="M1 0l3 4m-6-2 3 4" stroke="#546670"/>
     </g>`;
 
-  // Stylized console graphics have no invented metrics or status text.
-  const screens = [
-    `<rect x="-47" y="28" width="94" height="48" fill="url(#rack)"/>
-      <path d="M-16 27V76M16 27V76" stroke="#385160" stroke-width="3"/>`,
-    `<g fill="none" stroke="#49dbed" stroke-width="1.8">
-      <circle cx="-20" cy="52" r="19"/><ellipse cx="-20" cy="52" rx="9" ry="19"/>
-      <path d="M-39 52h38M-36 43q16 5 32 0M-36 61q16-5 32 0"/></g>
-      <path d="M8 37h32M8 44h22M8 68h32" stroke="#41899a" stroke-width="3"/>
-      <path d="M7 60l7-5 7 5 7-9 7 3 7-5" stroke="#ff9131" stroke-width="2" fill="none"/>`,
-    `<path d="M-28 42l-11 10 11 10m24-20 11 10-11 10m-8-24-9 28" fill="none" stroke="#4be9f8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M17 36h25m-19 7h13m-19 14h9m-9 9h15" stroke="#50a8cb" stroke-width="3"/>
-      <path d="M17 50h14m-1 7h10" stroke="#ff9630" stroke-width="3"/>
-      <path class="cursor" d="M36 66h7" stroke="#e0faff" stroke-width="3"/>`,
-    `<g stroke="#ffac49" fill="none" stroke-width="2.5">
-        <path d="M-25 59c0-6-8-5-8-15a12 12 0 0 1 24 0c0 10-8 9-8 15zM-26 63h10m-8 4h6M-21 58V46m-5-3 5 5 5-5"/>
-        <path d="M-42 46h5m32 0h5M-41 33l5 4m30 0 5-4"/></g>
-       <path d="M9 38h34m-34 7h26M9 60h31M9 67h23" stroke="#3d8da3" stroke-width="3"/>
-       <path d="M9 52h16" stroke="#ffac49" stroke-width="3"/>`,
-    `<path d="M-38 33h41l9 9v29h-50Z" fill="#25475b" stroke="#7ae9f8" stroke-width="1.6"/>
-      <path d="M3 33v10h9M-31 43h23M-31 51H1m-32 6H1m-32 6h21" fill="none" stroke="#8bdeee" stroke-width="2.5"/>
-      <path d="M20 65V52m9 13V40m9 25V47" stroke="#ff9940" stroke-width="5"/>`
+  // Every .slot is one line of the report at that station. workspace.js colors as many as the report has.
+  const range = n => [...Array(n).keys()];
+  const stations = [
+    // Infrastructure: three racks. A result lights one unit.
+    `${range(3).map(r => `<g transform="translate(${-37 + r*37} 0)">
+        <rect x="-17" y="34" width="34" height="107" rx="2.5" fill="url(#steel)" stroke="#46545f" stroke-width="1.2"/>
+        <rect x="-13.5" y="39" width="27" height="94" fill="#05080a"/>
+        ${range(8).map(u => `<path d="M-11 ${48.5+u*11.6}h13" stroke="#33414b" stroke-width="1.5"/><path d="M8 ${48.5+u*11.6}h2.5" stroke="#33414b" stroke-width="2.5"/>`).join('')}
+      </g>`).join('')}
+     ${range(9).map(i => `<g class="slot" transform="translate(${-37 + (i%3)*37} ${44 + [12,35,0,46,23,58,69,81,46][i]})">
+        <rect x="-13.5" y="-1" width="27" height="10.5" rx="1" class="fill" opacity=".24"/><path d="M-11 4.5h13" class="line" stroke-width="1.8"/><path d="M8 4.5h2.5" class="line" stroke-width="3"/></g>`).join('')}`,
+    // Websites: a wall of browser windows. One window per site.
+    `<path d="M-30 141l5-26h50l5 26Z" fill="url(#steel)"/><path d="M-44 141h88" stroke="#46545f" stroke-width="2"/>
+     <rect x="-61" y="32" width="122" height="87" rx="4" fill="#070b0e" stroke="#46545f" stroke-width="1.5"/>
+     ${range(12).map(i => { const x = -55 + (i%4)*28, y = 38 + Math.floor(i/4)*26; return `
+       <path d="M${x} ${y}h26v23h-26Z" fill="#0c1318"/><path d="M${x} ${y+4.5}h26" stroke="#1f2a32" stroke-width="1"/>
+       <g class="slot"><path d="M${x} ${y}h26v23h-26Z" class="fill" opacity=".2"/><path d="M${x} ${y}h26v4.5h-26Z" class="fill" opacity=".85"/>
+       <path d="M${x+4} ${y+10.5}h18m-18 4.5h12" class="line" stroke-width="1.8" opacity=".9"/></g>`; }).join('')}`,
+    // Code: a terminal. One line per result, typed as he reads it.
+    `<path d="M-66 141l7-13H59l7 13Z" fill="url(#steel)"/>
+     <path d="M-56 40q0-8 8-8h96q8 0 8 8v80q0 8-8 8h-96q-8 0-8-8Z" fill="url(#steel)" stroke="#46545f" stroke-width="1.5"/>
+     <rect x="-49" y="39" width="98" height="77" rx="3" fill="#04090b"/>
+     <g class="glyph" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M-33 47l-7 7 7 7m16-14 7 7-7 7m-5-16-6 18"/></g>
+     ${range(5).map(i => `<path d="M-40 ${73+i*9}h${[52,38,64,30,44][i]}" stroke="#16242a" stroke-width="3.5"/>
+       <g class="slot"><path d="M-40 ${73+i*9}h${[52,38,64,30,44][i]}" class="line type" stroke-width="3.5" pathLength="1"/></g>`).join('')}
+     <path class="caret" d="M22 54h9" stroke-width="3.6"/>
+     <path d="M36 122h12" stroke="#ff951b" stroke-width="2"/>`,
+    // Proposal: one idea on a stand, over the drawing it came from.
+    `<path d="M-52 141l12-30h80l12 30Z" fill="url(#steel)" stroke="#46545f" stroke-width="1.2"/>
+     <path d="M-41 136l8-20h66l8 20Z" fill="#061317"/><path d="M-37 126h74M-13 116l-3 20M13 116l3 20" stroke="#14343b" stroke-width="1"/>
+     ${range(3).map(i => `<g class="slot"><path d="M${-28-i*3} ${120.5+i*5.5}h${[40,52,34][i]}" class="line" stroke-width="2.2"/></g>`).join('')}
+     <g class="bulb" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+       <ellipse class="bulb-glow" cy="60" rx="46" ry="42" stroke="none"/>
+       <path d="M-10 86c0-9-13-12-13-27a23 23 0 0 1 46 0c0 15-13 18-13 27Z" class="bulb-glass"/><path d="M-9 93H9M-6 100H6"/>
+       <path d="M0 85V67m-9-7 9 8 9-8" class="filament"/></g>`,
+    // Daily report: a press. The page rises with one line per section.
+    `<g clip-path="url(#press-mouth)"><g class="sheet">
+       <path d="M-34 32h54l14 14v58h-68Z" fill="#dfe5e4"/><path d="M20 32v14h14Z" fill="#9fb0b5"/>
+       <path d="M-26 42h24" stroke="#0b1114" stroke-width="4"/>
+       ${range(6).map(i => `<g class="slot ink"><path d="M-26 ${53+i*7}h${[46,38,50,30,44,26][i]}" class="line" stroke-width="3"/></g>`).join('')}
+     </g></g>
+     <path d="M-58 92h116l8 12v37H-66v-37Z" fill="url(#steel)" stroke="#46545f" stroke-width="1.5"/>
+     <path d="M-46 94h92" stroke="#020405" stroke-width="5" stroke-linecap="round"/>
+     <circle cx="-49" cy="121" r="8" fill="#0a0f12" stroke="#5b6a74" stroke-width="2"/><g class="roller"><path d="M-49 114v14M-56 121h14" stroke="#5b6a74" stroke-width="2"/></g>
+     <path d="M-30 114h70m-70 8h70m-70 8h44" stroke="#0a0f12" stroke-width="3"/>
+     <use href="#racing" transform="translate(27 124) skewX(-25) scale(.9)"/>`
   ];
-  const bays = screens.map((s,i) => `<g class="console-bay" transform="translate(${270+180*i} 0)">
-      <use href="#bay"/><ellipse class="station-aura" cy="62" rx="94" ry="83" fill="url(#aura)"/>
-      <use href="#console"/><g class="monitor-art">${s}</g>
-      <rect class="sweep" x="-50" y="28" width="100" height="2" fill="#b4faff"/>
-      <path d="M-40 7h80" stroke="#c6ffff" stroke-width="4" stroke-linecap="round" class="active-light"/>
+  const bays = stations.map((art,i) => `<g class="station" transform="translate(${300 + 200*i} 0)">
+      <path class="lamp" d="M-22 4H52L104 150H-62Z" fill="url(#lamp)"/>
+      <ellipse class="pool" cx="20" cy="148" rx="92" ry="15" fill="url(#aura)"/>
+      <path d="M-19 4h68" class="lamp-bar" stroke-width="3" stroke-linecap="round"/>
+      <ellipse cx="20" cy="142" rx="72" ry="5" fill="#020405" opacity=".8"/>
+      <g transform="translate(20 0)">${art}</g>
     </g>`).join('');
-  const desks = screens.map((_,i)=>`<use href="#desk" x="${270+180*i}"/>`).join('');
+
   const joint = (type,i) => `<g id="${type}${i}">
     <path class="frame" stroke="#08121d" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
     <path class="upper" stroke="url(#shell)" stroke-width="9" stroke-linecap="round"/>
     <path class="lower" stroke="#d8dddd" stroke-width="9" stroke-linecap="round"/>
     <use href="#${type === 'arm' ? 'hand' : 'shoe'}"/>
     </g>`;
+  // The same helmet as the photograph: white shell, racing stripes, one cyan slash across a black visor.
   const hermes = `<g id="walker">
-    <ellipse cy="2" rx="36" ry="5" fill="#02060a" opacity=".85"/>
+    <ellipse id="shadow" cy="2" rx="36" ry="5" fill="#02060a" opacity=".85"/>
     <ellipse cy="3" rx="22" ry="2" fill="#00cfe8" opacity=".32"/>
     <g id="pose">
       <g opacity=".88">${joint('leg',0)}${joint('arm',0)}</g>
@@ -129,17 +119,16 @@
         <path d="M3-44h10l-3 8H4Z" fill="#101c22"/>
         <path d="M6-41h5" stroke="#25f6ed" stroke-width="2.5"/>
         <g id="helmet">
-          <path d="M-22-56Q-28-63-24-78Q-20-92-2-93Q18-95 26-83L31-69Q31-55 22-50L-4-48Q-14-47-22-56Z" fill="url(#shell)" stroke="#09131e" stroke-width="2.5"/>
+          <path d="M-22-56Q-28-63-24-78Q-20-92-2-93Q18-95 26-83L31-69Q32-58 27-52L18-46Q8-45-4-48Q-14-47-22-56Z" fill="url(#shell)" stroke="#09131e" stroke-width="2.5"/>
           <path d="M-19-80q8-14 32-9" fill="none" stroke="#fff" stroke-width="2"/>
           <use href="#racing" transform="translate(-23 -76) rotate(-9) scale(.89)"/>
-          <path d="M-4-75Q3-81 25-80Q32-79 32-68Q32-57 24-56L5-55Q-5-55-7-66Z" fill="url(#glass)" stroke="#667781" stroke-width="2"/>
-          <path d="M-2-72q5-6 24-6" stroke="#95c8db" stroke-width="1.6" fill="none"/>
-          <g id="eyes" fill="#24f4ff">
-            <ellipse cx="16" cy="-67" rx="20" ry="8" fill="url(#aura)"/>
-            <rect x="6" y="-72" width="5.5" height="10" rx="2.75"/>
-            <rect x="22" y="-72" width="5" height="10" rx="2.5"/>
+          <path d="M-4-75Q3-81 25-80Q32-79 32-68Q31-58 24-55L6-54Q-5-55-7-66Z" fill="url(#glass)" stroke="#667781" stroke-width="2"/>
+          <path d="M-2-73q5-5 24-5" stroke="#95c8db" stroke-width="1.4" fill="none" opacity=".7"/>
+          <g id="eyes">
+            <ellipse cx="17" cy="-66" rx="21" ry="9" fill="url(#aura)"/>
+            <path d="M30.5-61.5Q14-62.5 1-71Q13-66.5 30.5-66.5Z" fill="#24f4ff" stroke="#24f4ff" stroke-width="1.2" stroke-linejoin="round"/>
           </g>
-          <path d="M6-51l16-1" stroke="#45596a" stroke-width="2"/>
+          <path d="M8-50l12-1" stroke="#45596a" stroke-width="2"/>
           <circle cx="-14" cy="-62" r="9" fill="url(#steel)" stroke="#101923" stroke-width="1.5"/>
           <circle cx="-14" cy="-62" r="5" fill="#141f29" stroke="#bac4ce" stroke-width="2"/>
           <path d="M-16-62h5" stroke="#31f9f8" stroke-width="2"/>
@@ -147,27 +136,26 @@
       </g>
       ${joint('arm',1)}
       <g id="parcel" visibility="hidden">
-        <rect width="23" height="26" x="-11" y="-13" rx="3" fill="#10232d" stroke="#02ecf5" stroke-width="2"/>
-        <path d="M-6-6H6M-6 0H6M-6 6H1" stroke="#c2f8ff" stroke-width="2"/>
+        <path d="M-10-13H6l5 5V13H-10Z" fill="#dfe5e4" stroke="#0a111c" stroke-width="1.5"/>
+        <path d="M-6-5H6M-6 0H6M-6 5H2" stroke="#0b7d84" stroke-width="2"/>
       </g>
     </g>
   </g>`;
-  document.getElementById('floor-art').innerHTML = `<svg viewBox="0 0 1080 166" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  const hours = range(18).map(h => `<path d="M${33.33 + h*66.667} 0v${(h+2)%3 === 0 ? 0 : 7}" stroke="#4d5a63" stroke-width="1.2"/>`).join('');
+  document.getElementById('floor-art').innerHTML = `<svg viewBox="0 0 1200 172" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>${defs}</defs>
-    <use href="#bay" x="90"/>
-    <path d="M29 109V39l14-17h94l14 17v70Z" fill="#0a121b" stroke="#364855" stroke-width="5"/>
-    <path d="M35 105V40l11-13h88l11 13v65" fill="none" stroke="#58c4db" stroke-width="2"/>
-    <rect x="44" y="33" width="92" height="75" fill="url(#perforations)"/>
-    <use href="#racing" transform="translate(74 43) skewX(-25) scale(1.65 1.4)"/>
+    <path d="M-1200 0H2400V143H-1200Z" fill="url(#wall)"/>
+    <path d="M200 14V141M400 14V141M600 14V141M800 14V141M1000 14V141" stroke="#1a2329" stroke-width="1"/>
+    <path d="M-1200 141H2400V172H-1200Z" fill="url(#ground)"/>
+    <path d="M-1200 141.5H2400" stroke="#3b4a54" stroke-width="1.2"/>
+    <g id="dock"><path d="M52 141V50l16-18h64l16 18v91" fill="#070b0e" stroke="#46545f" stroke-width="4"/>
+      <path d="M59 141V53l12-14h58l12 14v88" fill="none" stroke="#0f7f86" stroke-width="1.6"/>
+      <use href="#racing" transform="translate(84 52) skewX(-25) scale(1.65 1.4)"/>
+      <ellipse cx="100" cy="150" rx="66" ry="10" fill="#050b0f" stroke="#46545f" stroke-width="2"/><ellipse cx="100" cy="150" rx="55" ry="6.5" fill="none" stroke="#06b3bb" stroke-width="1.6"/></g>
     ${bays}
-    <path d="M0 106H1080v60H0Z" fill="url(#ground)"/>
-    <rect y="107" width="1080" height="59" fill="url(#floor-tiles)"/>
-    <path d="M0 109H1080M0 154H1080" stroke="#52788d" stroke-width="1.5"/>
-    <path d="M0 158H1080" stroke="#378492" stroke-width="1.8" stroke-dasharray="26 3"/>
-    <ellipse cx="90" cy="119" rx="75" ry="14" fill="#050b12" stroke="#516674" stroke-width="3"/>
-    <ellipse id="base-light" cx="90" cy="119" rx="64" ry="9" fill="#102029" stroke="#06b3bb" stroke-width="2"/>
-    ${desks}
-    <ellipse id="reflection" cy="132" rx="99" ry="23" fill="url(#aura)" opacity="0"/>
+    <path d="M-1200 1.5H2400" stroke="#232c33" stroke-width="3"/>
+    ${hours}
+    <path id="day-rail" d="M-1200 1.5H1200" stroke="url(#day)" stroke-width="3"/>
     ${hermes}
   </svg>`;
 })();

@@ -1,215 +1,400 @@
+// Hermes at work. A replay walks him to a station, reads the actual report line by line, then drops
+// the page into that day's slot in the record. Nothing here starts a job or claims one is running.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const P = window.Pilot, jobs = P.jobs;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
+  const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#${name}"></use></svg>`;
   const draw = (id,values) => Object.entries(values).forEach(([k,v]) => $(id).setAttribute(k,v));
   const move = (id,t) => draw(id,{transform:t});
-  const icons = {
-    play:'M7 4l13 8-13 8Z', pause:'M7 5h3v14H7zM14 5h3v14h-3z',
-    replay:'M4 11a8 8 0 1 1 2 7M4 4v7h7'
-  };
-  function setAction(kind,label) {
-    $('floor-play').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="${icons[kind]}"/></svg>${label}`;
-  }
-  const view = $('floor-scroll'), scene = $('floor-art');
-  const bays = [...scene.querySelectorAll('.console-bay')];
-  const labels = ['Systems','Websites','Code','Proposals','Reports'];
-  const deskX = index => 270 + 180 * index;
-  const notes = $('floor-when');
-  let results = {}, last = null, ready = false, animation = null, focus = null, frame = 0, onRaw;
-  let previewRequested = location.hash === '#preview-code';
+  const clamp = (x,a=0,b=1) => Math.min(b,Math.max(a,x));
+  const smooth = x => x*x*(3-2*x);
+
+  // Every timing on the floor lives here.
+  const T = { crouch:130, line:270, read:520, hold:620, preview:1700, toss:560, between:420, top:430, accel:1150 };
+  const OUT = 'cubic-bezier(.16,1,.3,1)', ARC = 'cubic-bezier(.45,0,.75,.6)';
+
+  const stage = $('workspace'), view = $('floor-scroll'), scene = $('floor-art');
+  const bays = [...scene.querySelectorAll('.station')];
+  const HOME = 100, stand = i => 300 + 200*i - 62;
+  const symbols = { failed:'circle-x', missing:'circle-help', approval:'clipboard-check', review:'triangle-alert', passed:'circle-check', reported:'check' };
+  const found = { failed:'Failed', missing:'Missing data', approval:'Needs approval', review:'Check result' };
+
+  const dock = document.createElement('div');
+  dock.id = 'today-label';
+  $('stations').append(dock);
   const buttons = jobs.map((job,index) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.textContent = labels[index];
-    btn.onclick = () => play(index,results[job.id]);
+    btn.className = 'station-btn';
+    btn.innerHTML = `<strong>${job.title}</strong><span class="station-state"></span>`;
+    btn.onclick = () => { queue = []; play(index,results[job.id]); };
+    // Pointing at a station makes him look that way.
+    btn.onpointerenter = () => { if (!act) glance = Math.sign(stand(index) - body.x); };
+    btn.onpointerleave = () => { glance = 0; };
     $('stations').append(btn);
     return btn;
   });
-  const dock = document.createElement('span');
-  dock.textContent = 'Hermes';
-  $('stations').prepend(dock);
+
+  let results = {}, last = null, ready = false, act = null, focus = null, onRaw, queue = [], today = [];
+  let frame = 0, lastFrame = 0, glance = 0, clocked = false;
+  let previewRequested = location.hash === '#preview-code';
+  const body = { x:HOME, v:0, dir:1, face:1, phase:0, lean:0, leanV:0, head:0, headV:0, reach:0, squash:0, t:0, carrying:false };
+
   const clock = row => new Date(row.created_at).toLocaleString('en-US',{
     timeZone:P.zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'
   }) + ' ET';
-  const label = i => jobs[i].id === 'proposal' ? 'Proposal' : jobs[i].title;
-  const clamp = x => Math.min(1,Math.max(0,x));
-  const smooth = x => x*x*(3-2*x);
+  const indexOf = row => row ? jobs.findIndex(j => j.id === P.jobId(row)) : -1;
+
+  /* ---------- The report, as lines ---------- */
+  const priority = ['failed','missing','approval','review'];
+  function tone(text) {
+    const kind = P.severity(text);
+    return kind === 'reported' && /\bHTTP 2\d\d\b|\bpassed\b|\bsuccess\b/i.test(text) ? 'passed' : kind;
+  }
+  function linesOf(row) {
+    const parts = P.details(row);
+    if (P.jobId(row) === 'daily') return parts.filter(p => p.id !== 'notes').map(p => {
+      const kinds = p.items.map(tone);
+      const worst = priority.find(k => kinds.includes(k));
+      return { kind: worst || (kinds.includes('passed') ? 'passed' : 'reported'), name:p.title,
+        value: worst ? found[worst] : p.items.length > 1 ? p.items.length + ' results' : p.items[0] };
+    });
+    const asks = P.issues(row);
+    return parts.flatMap(p => p.items).map(text => {
+      const pair = text.match(/^([^:]{1,38}):\s+(.+)$/);
+      const kind = asks.some(a => a.kind === 'approval' && a.text === text) ? 'approval' : tone(text);
+      return pair ? { kind, name:pair[1], value:pair[2] } : { kind, name:text, value:'' };
+    });
+  }
+  function showLines(lines,done) {
+    const room = 8;
+    const shown = lines.length > room ? lines.slice(0,room-1) : lines;
+    $('readout-lines').innerHTML = shown.map(l => `<li class="${l.kind} ${l.name.length > 44 ? 'long' : ''} ${done ? 'on' : ''}">${icon(symbols[l.kind])}<b>${esc(l.name)}</b>${l.value ? `<span>${esc(l.value)}</span>` : ''}</li>`).join('') +
+      (lines.length > room ? `<li class="more ${done ? 'on' : ''}">${lines.length - shown.length} more in the report</li>` : '');
+    return [...$('readout-lines').children];
+  }
+  function fillSlots(index,lines) {
+    const slots = [...bays[index].querySelectorAll('.slot')];
+    slots.forEach((s,i) => { s.classList.remove('on','failed','missing','approval','review','passed','reported'); if (lines[i]) s.classList.add(lines[i].kind); });
+    return slots.slice(0,lines.length);
+  }
+  function say(index,when) {
+    $('floor-job').textContent = index < 0 ? '' : jobs[index].title;
+    $('floor-when').textContent = when;
+  }
+  function setAction(name,label) { $('floor-play').innerHTML = icon(name) + label; }
+
+  /* ---------- Hermes' body ---------- */
   const joints = Object.fromEntries(['leg0','leg1','arm0','arm1'].map(id => [id,[...$(id).children]]));
   function limb(id,x,y,kx,ky,ex,ey,handY=0) {
-    const [frame,upper,lower,tip] = joints[id];
-    frame.setAttribute('d',`M${x} ${y}L${kx} ${ky} ${ex} ${ey}`);
+    const [outline,upper,lower,tip] = joints[id];
+    outline.setAttribute('d',`M${x} ${y}L${kx} ${ky} ${ex} ${ey}`);
     upper.setAttribute('d',`M${x} ${y}L${x+(kx-x)*.76} ${y+(ky-y)*.76}`);
     lower.setAttribute('d',`M${ex+(kx-ex)*.69} ${ey+(ky-ey)*.69}L${ex} ${ey}`);
     tip.setAttribute('transform',`translate(${ex} ${ey+handY})`);
   }
-  function pose(x,dir,distance,motion,touch,carrying,time) {
-    const phase = distance / 55;
-    const tap = Math.sin(time*.011);
-    const rise = motion * 2.6 * Math.abs(Math.sin(phase*2*Math.PI));
-    move('walker',`translate(${x} 146)`);
-    move('pose',`scale(${dir} 1)`);
-    move('torso',`translate(0 ${-rise}) rotate(${motion*4+touch*7} 0 -28)`);
-    move('helmet',`rotate(${-motion*3+touch*(4+2*tap)} 0 -49)`);
-    const blink = time%2350 < 100 && time>120 ? .12 : 1;
-    move('eyes',`translate(0 -67) scale(1 ${blink}) translate(0 67)`);
+  function pose() {
+    const { x,face,phase,v,lean,head,reach,squash,t,carrying } = body;
+    const speed = Math.abs(v), motion = clamp(speed/110), run = clamp((speed-150)/280);
+    const S = 55 + 34*run;
+    const rise = motion*(2.6+2.6*run)*Math.abs(Math.sin(phase*2*Math.PI)) - squash*7 + (1-motion)*Math.sin(t*.0021)*.7;
+    const tap = Math.sin(t*.024)*reach;
+    move('walker',`translate(${x.toFixed(2)} 158) scale(1.06)`);
+    // He turns through a three-quarter view, never edge-on.
+    move('pose',`scale(${((face < 0 ? -1 : 1)*(.66+.34*Math.abs(face))).toFixed(3)} 1)`);
+    move('torso',`translate(0 ${-rise}) rotate(${lean+reach*5} 0 -28)`);
+    move('helmet',`rotate(${head+reach*(3+2*tap)} 0 -49)`);
+    const blink = t%3100 < 110 && t > 300 ? .1 : 1;
+    move('eyes',`translate(0 -66) scale(1 ${blink}) translate(0 66)`);
+    draw('shadow',{rx:36-rise*1.2});
     for (let i=0;i<2;i++) {
       const side = i ? -1 : 1;
-      const u = (phase+i*.5)%1;
-      // Stationary planted foot, then a raised swing to the next foothold.
+      const u = (((phase+i*.5)%1)+1)%1;
+      // A planted foot moves back exactly as fast as he moves forward, then swings to the next foothold.
       const stride = u<.5 ? .25-u : -.25+.5*smooth((u-.5)*2);
-      const lift = u<.5 ? 0 : Math.sin((u-.5)*Math.PI*2)*9;
-      const foot = side*6 + motion*55*stride;
+      const lift = u<.5 ? 0 : Math.sin((u-.5)*Math.PI*2)*(9+5*run);
+      const foot = side*6 + motion*S*stride;
       const ankle = -8-motion*lift;
       const hip = -26-rise;
-      limb('leg'+i,side*5,hip,(foot+side*5)/2+4+lift*motion*.5,(hip+ankle)/2-2,foot,ankle,8);
-      const swing = -motion*stride*65;
+      limb('leg'+i,side*5,hip,(foot+side*5)/2+4+lift*motion*.5+squash*3,(hip+ankle)/2-2,foot,ankle,8);
+      const swing = -motion*stride*(65+20*run);
       let handX = 5+side*12+swing, handY=-21-rise-Math.abs(swing)*.34;
       if (i) {
-        const reach = carrying ? 1 : touch;
-        handX += ((carrying ? 26 : 41+tap*3)-handX)*reach;
-        handY += ((carrying ? -33-rise : -54+5*tap)-handY)*reach;
-        move('parcel',`translate(${handX+3} ${handY-9}) rotate(-8)`);
+        const pull = carrying ? 1 : reach;
+        handX += ((carrying ? 25 : 40+tap*4)-handX)*pull;
+        handY += ((carrying ? -36-rise : -52-rise+5*tap)-handY)*pull;
+        move('parcel',`translate(${handX+4} ${handY-9}) rotate(-6)`);
       }
       limb('arm'+i,side*9,-42-rise,(side*9+handX)*.5-3,(handY-42-rise)*.5+7,handX,handY);
     }
     draw('parcel',{visibility:carrying?'visible':'hidden'});
   }
-
-  function shine(index,lit) {
-    if (index>=0) {
-      bays[index].classList.toggle('scanning',lit);
-      draw('reflection',{cx:deskX(index),opacity:lit ? .75 : 0});
+  function spring(name,target,dt,k,c) {
+    body[name+'V'] += (k*(target-body[name]) - c*body[name+'V'])*dt;
+    body[name] += body[name+'V']*dt;
+  }
+  // Accelerate, cruise, and brake to land exactly on the target. Lean and head follow late, so stops settle.
+  function travel(dt) {
+    const before = body.v;
+    if (act?.mode === 'walk') {
+      const gap = act.x - body.x, way = Math.sign(gap) || body.dir;
+      if (act.ms > T.crouch) {
+        const brake = Math.sqrt(2*T.accel*Math.abs(gap));
+        let v = body.v*way;
+        v = Math.min(v + T.accel*dt, T.top, brake);
+        const dx = Math.min(Math.abs(gap), Math.max(0,v*dt));
+        body.x += dx*way; body.v = v*way;
+        body.phase += dx/(55 + 34*clamp((v-150)/280));
+        if (Math.abs(act.x-body.x) < .4) { body.x = act.x; body.v = 0; }
+      }
+      body.dir = way;
+    } else {
+      body.v = 0;
+      if (!act && glance) body.dir = glance;
+      else if (act || focus) body.dir = 1;
     }
+    const a = (Math.abs(body.v)-Math.abs(before))/dt/T.accel;
+    const speed = Math.abs(body.v)/T.top;
+    const crouching = act?.mode === 'walk' && act.ms < T.crouch;
+    spring('lean', crouching ? -4 : speed*9 + clamp(a,-1.2,1.2)*7, dt, 300, 17);
+    spring('head', crouching ? 3 : -speed*6 - clamp(a,-1.2,1.2)*6, dt, 210, 12);
+    body.squash += ((crouching ? 1 : 0) - body.squash)*(1-Math.exp(-dt*24));
+    body.face += (body.dir-body.face)*(1-Math.exp(-dt*20));
+    body.reach += ((act?.mode === 'work' ? 1 : 0) - body.reach)*(1-Math.exp(-dt*13));
   }
-  function center(x) {
-    if (view.scrollWidth>view.clientWidth) view.scrollLeft=x/1080*view.scrollWidth-view.clientWidth*.45;
+  function follow() {
+    if (view.scrollWidth > view.clientWidth+2) view.scrollLeft = body.x/1200*view.scrollWidth - view.clientWidth*.42;
   }
-  function rest(row = last) {
-    cancelAnimationFrame(frame);
-    animation = null;
-    $('workspace').classList.remove('paused','playing');
-    $('floor-stop').hidden=true;
-    const index = row ? jobs.findIndex(j=>j.id===P.jobId(row)) : -1;
-    focus = index>=0 ? row : null;
-    $('floor-mode').textContent = focus ? 'Hermes · Last replay' : 'Hermes · Workspace';
-    if (focus === last && focus) $('floor-mode').textContent = 'Hermes · Latest report';
-    $('floor-job').textContent = focus ? label(index) : 'Station preview';
-    notes.textContent = focus ? clock(focus) : ready ? 'No reports yet' : 'Unlock for report replays';
-    setAction(focus ? 'replay' : 'play',focus ? 'Replay' : 'Preview motion');
-    $('floor-result').hidden = !focus;
-    bays.forEach((el,i) => {
-      el.classList.remove('scanning');
-      buttons[i].classList.toggle('selected',index===i);
-    });
-    draw('reflection',{opacity:0});
-    pose(90,1,0,0,0,false,0);
-    center(90);
+
+  /* ---------- One replay ---------- */
+  const visible = () => {
+    const r = view.getBoundingClientRect();
+    return !document.hidden && !$('drawer').open && r.bottom > 60 && r.top < innerHeight;
+  };
+  function start() {
+    if (frame || (reduced.matches && !act) || !visible()) return;
+    lastFrame = 0;
+    frame = requestAnimationFrame(step);
   }
+  function step(now) {
+    frame = 0;
+    if (!visible()) return;
+    const ms = lastFrame ? Math.min(50,now-lastFrame) : 16;
+    lastFrame = now;
+    body.t += ms;
+    if (act) { act.ms += ms; advance(); }
+    // Two half steps keep the springs steady when frames are slow.
+    if (ms > 0) { travel(ms/2000); travel(ms/2000); }
+    pose();
+    if (act?.mode === 'walk') follow();
+    frame = requestAnimationFrame(step);
+  }
+  const enter = mode => { act.mode = mode; act.ms = 0; };
+  function advance() {
+    if (act.mode === 'walk' && body.x === act.x) {
+      enter('work');
+      if (!act.quiet) { bays[act.index].classList.add('working'); stage.classList.add('reading'); }
+      if (act.quiet) finish();
+    } else if (act.mode === 'work') {
+      while (act.shown < act.items.length && act.ms > 180 + act.shown*T.line) reveal(act.shown++);
+      const end = act.row ? 180 + act.items.length*T.line + T.read : T.preview;
+      if (act.ms > end) {
+        stage.classList.remove('reading');
+        bays[act.index].classList.remove('working');
+        if (!act.row) return finish();
+        body.carrying = true;
+        enter('hold');
+      }
+    } else if (act.mode === 'hold' && act.ms > T.hold) {
+      body.carrying = false;
+      enter('toss');
+      deliver(act.row,act.index,act);
+    } else if (act.mode === 'toss' && act.ms > T.toss + T.between) finish();
+  }
+  function reveal(i) {
+    act.items[i]?.classList.add('on');
+    act.slots[i]?.classList.add('on');
+    if (!reduced.matches) $('slash').animate([{filter:'brightness(2)',opacity:1},{filter:'brightness(1)',opacity:.8}],{duration:T.line*1.1,easing:OUT});
+  }
+  // The finished page falls into the slot it belongs to: today's cell, or an older day in the record.
+  function slotFor(row,index) {
+    const cell = [...document.querySelectorAll('#runs [data-row]')].find(el => el.dataset.row === row.id);
+    return cell || buttons[index];
+  }
+  function deliver(row,index,owner) {
+    const target = slotFor(row,index);
+    const from = $('parcel').getBoundingClientRect(), to = target.getBoundingClientRect();
+    const page = document.createElement('i');
+    page.className = 'flying-page';
+    document.body.append(page);
+    const x0 = from.left+scrollX, y0 = from.top+scrollY;
+    const x1 = to.left+scrollX+22, y1 = Math.min(to.top+to.height/2, innerHeight+40)+scrollY-12;
+    const at = (x,y,r,s) => `translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;
+    const flight = page.animate([
+      { transform:at(x0,y0,-6,1), easing:'cubic-bezier(.2,.7,.4,1)' },
+      { transform:at(x0+(x1-x0)*.4,y0-34,10,1.12), offset:.38, easing:ARC },
+      { transform:at(x1,y1,0,.62), opacity:1, offset:.94 },
+      { transform:at(x1,y1+4,0,.5), opacity:0 }
+    ],{duration:T.toss,fill:'forwards'});
+    flight.onfinish = () => { page.remove(); if (act === owner) land(target,index); };
+  }
+  function land(target,index) {
+    buttons[index].classList.remove('pending');
+    target.classList.remove('landed'); void target.offsetWidth; target.classList.add('landed');
+  }
+
   function play(index,row,automatic=false) {
-    if (index<0) return;
-    if (automatic && reduced.matches) { rest(row); return; }
-    cancelAnimationFrame(frame);
+    if (index < 0) return;
+    clearWork();
+    stage.classList.add('playing');
     focus = row || null;
-    const travel = deskX(index)-44-90;
-    const duration = 720 + travel*4.4;
-    animation = { index, travel, duration, lastFrame:0, elapsed:0, paused:false };
-    $('workspace').classList.remove('paused');
-    $('workspace').classList.add('playing');
-    $('floor-mode').textContent = row ? (automatic ? 'New report · Replay' : 'Hermes · Replay') : 'Hermes · Preview';
-    $('floor-job').textContent = label(index);
-    notes.textContent = row ? clock(row) : 'Animation only';
-    setAction('pause','Pause');
-    $('floor-result').hidden=true;
-    $('floor-stop').hidden=false;
-    buttons.forEach((b,i) => b.classList.toggle('selected',i===index));
-    bays.forEach(el => el.classList.remove('scanning'));
-    frame=requestAnimationFrame(step);
+    glance = 0;
+    const lines = row ? linesOf(row) : [{ kind:'reported', name:jobs[index].description, value:'' }];
+    say(index, row ? (automatic ? 'New report, ' : 'Replay, ') + clock(row) : 'Preview, animation only');
+    setAction('chevron-right','Skip');
+    $('floor-day').hidden = true;
+    $('floor-result').hidden = !row;
+    mark(index);
+    act = { index, row, automatic, mode:'walk', x:stand(index), ms:0, shown:0, items:showLines(lines,false), slots:row ? fillSlots(index,lines) : [] };
+    if (automatic) buttons[index].classList.add('pending');
+    if (reduced.matches) { body.x = act.x; finish(); return; }
+    start();
   }
-  function step(t) {
-    const a=animation;
-    if (!a || a.paused) return;
-    const {index,travel,duration} = a;
-    const visible = view.getBoundingClientRect();
-    if (document.hidden || visible.bottom<60 || visible.top>innerHeight || $('drawer').open) {
-      a.lastFrame=0;
-      a.waiting=true;
-      return;
+  function mark(index) { buttons.forEach((b,i) => b.classList.toggle('selected',i === index)); }
+  function clearWork() {
+    act = null;
+    body.carrying = false;
+    stage.classList.remove('playing','reading');
+    bays.forEach(b => b.classList.remove('working'));
+    buttons.forEach(b => b.classList.remove('pending'));
+    document.querySelectorAll('.flying-page').forEach(el => el.remove());
+    bays.forEach((_,i) => light(today[i],i));
+  }
+  function finish() {
+    const done = act;
+    if (queue.length) { const next = queue.shift(); return play(indexOf(next),next); }
+    if (done && !done.quiet) body.x = done.x;
+    rest(focus || last, !!done?.row);
+  }
+  // At rest he stands at the station whose report is on screen.
+  function rest(row = last, replayed = false) {
+    queue = [];
+    clearWork();
+    body.v = 0;
+    const index = indexOf(row);
+    focus = index >= 0 ? row : null;
+    if (focus) {
+      say(index,(replayed && focus !== last ? 'Replayed, ' : 'Latest, ') + clock(focus));
+      const lines = linesOf(focus);
+      showLines(lines,true);
+      fillSlots(index,lines).forEach(s => s.classList.add('on'));
+    } else {
+      say(-1,'');
+      $('readout-lines').innerHTML = ready ? '<li class="on long reported"><b>No reports yet. The first one appears here when it arrives.</b></li>' : '';
     }
-    a.waiting=false;
-    if (a.lastFrame) a.elapsed += Math.min(75,t-a.lastFrame);
-    a.lastFrame=t;
-    const ms=a.elapsed, outbound=ms<duration, returning=ms>duration+4100;
-    const moving=outbound||returning;
-    const progress=clamp((returning ? ms-duration-4100 : ms)/duration);
-    const distance=travel*progress;
-    const x=90+(returning ? travel-distance : distance);
-    const motion=moving ? clamp(Math.min(distance,travel-distance)/18) : 0;
-    const touch=moving ? 0 : clamp(Math.min(ms-duration,duration+4100-ms)/460);
-    const carrying=returning && ms<2*duration+4450;
-    if (ms>2*duration+4820) { rest(focus || last);return; }
-    pose(x,returning ? -1 : 1,distance,motion,touch,carrying,ms);
-    shine(index,!moving);
-    center(x);
-    frame=requestAnimationFrame(step);
+    mark(index);
+    setAction(focus ? 'refresh-cw' : 'eye',focus ? 'Replay' : 'Preview the floor');
+    $('floor-result').hidden = !focus;
+    $('floor-day').hidden = today.filter(c => c.row).length < 2;
+    pose();
+    start();
   }
 
-  function resumeVisible() {
-    if (!animation?.waiting || animation.paused || document.hidden || $('drawer').open) return;
-    animation.waiting=false;
-    frame=requestAnimationFrame(step);
+  /* ---------- Station lights: lit means today's report arrived ---------- */
+  function light(cell,index) {
+    const bay = bays[index];
+    bay.classList.remove('done','late','missed','upcoming','due','next');
+    if (!cell) { fillSlots(index,[]); return; }
+    bay.classList.add(cell.row ? 'done' : cell.state);
+    if (cell.next) bay.classList.add('next');
+    fillSlots(index,cell.row ? linesOf(cell.row) : []).forEach(s => s.classList.add('on'));
   }
-  document.addEventListener('visibilitychange',resumeVisible);
-  $('drawer').addEventListener('close',resumeVisible);
-  const observer = new IntersectionObserver(resumeVisible,{rootMargin:'-60px 0px 0px'});
-  observer.observe(view);
+  function shift(cells) {
+    today = cells;
+    if (!act) {
+      bays.forEach((_,i) => light(cells[i],i));
+      const i = indexOf(focus);
+      if (i >= 0) fillSlots(i,linesOf(focus)).forEach(s => s.classList.add('on'));
+      $('floor-day').hidden = cells.filter(c => c.row).length < 2;
+    }
+  }
+  function setClock(minutes) {
+    const x = 100 + (minutes/60-3)*200/3;
+    $('day-rail').setAttribute('d',`M${x < 0 ? 0 : -1200} 1.5H${Math.max(0,x)}`);
+    $('now-tab').style.left = clamp(x,72,1128)/12 + '%';
+  }
 
   $('floor-play').onclick = () => {
-    if (!animation) {
-      play(focus ? jobs.findIndex(j=>j.id===P.jobId(focus)) : 2,focus);return;
-    }
-    animation.paused = !animation.paused;
-    $('workspace').classList.toggle('paused',animation.paused);
-    if (animation.paused) { cancelAnimationFrame(frame); setAction('play','Resume'); }
-    else { animation.lastFrame=0; frame=requestAnimationFrame(step);setAction('pause','Pause'); }
+    if (act) {
+      queue = [];
+      const { index,row } = act;
+      if (row) { focus = row; body.x = stand(index); }
+      rest(row || last,!!row);
+      if (row) land(slotFor(row,index),index);
+    } else play(focus ? indexOf(focus) : 2,focus);
   };
-  $('floor-result').onclick=()=>{ if (focus) onRaw(focus); };
-  const stop = () => rest(last);
-  $('floor-stop').onclick=stop;
-  reduced.addEventListener('change',stop);
-  function update(rows,unlocked,openRaw) {
-    onRaw=openRaw;
-    results=Object.fromEntries(jobs.map(job=>[job.id,rows.find(r=>P.jobId(r)===job.id)]));
-    buttons.forEach((b,i)=>{
-      b.title=(results[jobs[i].id] ? 'Replay ' : 'Preview ') + jobs[i].title.toLowerCase();
-      b.setAttribute('aria-label',b.title);
+  $('floor-day').onclick = () => {
+    const rows = today.map(c => c.row).filter(Boolean);
+    clearWork();
+    play(indexOf(rows[0]),rows[0]);
+    queue = rows.slice(1);
+  };
+  $('floor-result').onclick = () => { if (focus) onRaw(focus); };
+  document.addEventListener('visibilitychange',start);
+  $('drawer').addEventListener('close',start);
+  new IntersectionObserver(start,{rootMargin:'-60px 0px 0px'}).observe(view);
+  reduced.addEventListener('change',() => rest(last));
+
+  // The photograph shifts a few pixels against the pointer. The rack lights and visor are registered to it.
+  if (matchMedia('(hover:hover) and (pointer:fine)').matches) stage.addEventListener('pointermove',e => {
+    if (reduced.matches) return;
+    $('photo').style.translate = `${(.5-e.clientX/innerWidth)*14}px ${(.5-e.clientY/innerHeight)*6}px`;
+  });
+
+  function update(rows,unlocked,openRow) {
+    onRaw = openRow;
+    results = Object.fromEntries(jobs.map(job => [job.id,rows.find(r => P.jobId(r) === job.id)]));
+    buttons.forEach((b,i) => {
+      b.title = (results[jobs[i].id] ? 'Replay ' : 'Preview ') + jobs[i].title.toLowerCase();
     });
-    const recent = rows.find(r=>P.jobId(r)!=='other') || null;
+    const recent = rows.find(r => P.jobId(r) !== 'other') || null;
     const age = recent ? Date.now()-Date.parse(recent.created_at) : Infinity;
     // Only an actual new record can trigger an automatic replay. A schedule alone never animates.
-    const arrived = unlocked && recent && recent.id!==last?.id && age>=-30000 && age<=120000;
+    const arrived = unlocked && recent && recent.id !== last?.id && age >= -30000 && age <= 120000;
     const changed = unlocked !== ready || recent?.id !== last?.id;
-    last=recent;
-    ready=unlocked;
+    last = recent;
+    ready = unlocked;
+    if (!unlocked) { clocked = false; body.x = HOME; focus = null; }
     if (arrived) {
-      previewRequested=false;
-      play(jobs.findIndex(j=>j.id===P.jobId(recent)),recent,true);
-    } else if (changed || !unlocked) rest();
-  }
-  function previewCode() {
-    previewRequested=false;
-    if (!reduced.matches && !animation) {
-      play(2,null);
-      $('workspace').scrollIntoView({block:'center'});
+      previewRequested = false;
+      queue = [];
+      play(indexOf(recent),recent,true);
+    } else if (changed || !unlocked) {
+      const from = body.x;
+      rest();
+      // On unlock he walks from the dock to the station he reported from last.
+      if (unlocked && recent && !clocked && !reduced.matches && !previewRequested) {
+        body.x = from;
+        act = { index:indexOf(recent), row:null, quiet:true, mode:'walk', x:stand(indexOf(recent)), ms:0, shown:0, items:[], slots:[] };
+        start();
+      } else if (recent) { body.x = stand(indexOf(recent)); pose(); follow(); }
+      clocked = unlocked;
     }
   }
-  addEventListener('hashchange',()=>{ if (location.hash === '#preview-code') previewCode(); });
-  window.HermesFloor = { update, offerPreview() {
-    if (previewRequested) previewCode();
-  }, replay(row) {
-    play(jobs.findIndex(j=>j.id===P.jobId(row)),row);
-    $('workspace').scrollIntoView({block:'center'});
-  }};
+  function previewCode() {
+    previewRequested = false;
+    if (!act || act.quiet) {
+      play(2,results.code || null);
+      stage.scrollIntoView({block:'end'});
+    }
+  }
+  addEventListener('hashchange',() => { if (location.hash === '#preview-code') previewCode(); });
+  window.HermesFloor = { update, shift, setClock, buttons, dock,
+    offerPreview() { if (previewRequested) previewCode(); },
+    replay(row) { queue = []; play(indexOf(row),row); view.scrollIntoView({block:'center'}); }
+  };
   rest();
 })();

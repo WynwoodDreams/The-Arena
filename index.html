@@ -27,8 +27,8 @@
       <nav id="nav" aria-label="Dashboard">
         <a href="#overview" aria-current="location">Overview</a>
         <a href="#schedule">Run Record</a>
-        <a href="#meter">Meter</a>
         <a href="#brief">Today’s Brief</a>
+        <a href="#meter">Meter</a>
         <a href="#activity">Activity Log</a>
       </nav>
       <div class="controls">
@@ -37,68 +37,84 @@
       </div>
     </div>
   </header>
-  <div class="hero">
-    <div class="wrap hero-inner">
-      <div class="hero-label mono"><i class="stripes"></i>Agent operations</div>
-      <h1>The Arena<span>.</span></h1>
-      <div class="agent-line"><i data-icon="bot"></i><strong>Hermes</strong><span class="tag mono">Pilot</span><span class="agent-data" id="recent"></span></div>
-      <div class="clock mono"><i data-icon="map-pin"></i>Miami, FL <span></span><time id="clock"></time></div>
+  <div class="stage" id="workspace" role="region" aria-label="Hermes at work">
+    <div class="photo" id="photo" aria-hidden="true">
+      <img src="/assets/hermes.webp" alt="" width="1824" height="608">
+      <i class="lights"></i><i class="lights"></i><i class="lights"></i>
+      <svg id="visor" viewBox="0 0 1824 608">
+        <defs>
+          <linearGradient id="beam-fade" gradientUnits="userSpaceOnUse" x1="1010" x2="60"><stop stop-color="#5ff6ff" stop-opacity=".62"/><stop offset=".3" stop-color="#00d9e6" stop-opacity=".2"/><stop offset="1" stop-color="#00d9e6" stop-opacity="0"/></linearGradient>
+          <filter id="visor-glow" x="-60%" y="-160%" width="220%" height="420%"><feGaussianBlur stdDeviation="13"/></filter>
+          <filter id="beam-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="7"/></filter>
+        </defs>
+        <g id="beam" fill="url(#beam-fade)" filter="url(#beam-soft)"><path d="M1012 268L40 20V600L1000 280Z"/><path d="M1012 270L40 190V430L1002 278Z"/></g>
+        <g id="slash"><path d="M997 274Q1066 248 1160 217Q1082 254 1003 284Z" fill="#00e5e9" filter="url(#visor-glow)"/><path d="M998 275Q1066 249 1160 218Q1080 252 1002 282Z" fill="#c9fdff"/></g>
+      </svg>
     </div>
-  </div>
-  <noscript>Enable JavaScript to view the Hermes dashboard.</noscript>
-  <div class="workspace" id="workspace" role="region" aria-label="Hermes workspace">
-    <div class="wrap workspace-wrap">
-      <div class="workspace-controls">
-        <div class="workspace-copy">
-          <span class="mono" id="floor-mode">Hermes · Workspace</span>
-          <strong id="floor-job" aria-live="polite">Station preview</strong>
-          <span id="floor-when">Unlock for report replays</span>
+    <div class="wrap stage-top">
+      <div class="masthead">
+        <h1>The Arena<span>.</span></h1>
+        <p id="shift-line"></p>
+      </div>
+      <div class="brief-screen">
+        <div id="notice" role="status" hidden></div>
+        <div id="access" hidden>
+          <strong>Unlock Hermes’ reports</strong>
+          <p>Enter your Arena access key to see today’s results and review proposals.</p>
+          <form id="keyform">
+            <label class="field"><i data-icon="key-round"></i><input type="password" required id="key" aria-label="Arena access key" placeholder="Arena access key" autocomplete="current-password" name="arena-key"></label>
+            <button class="angle primary" type="submit"><span>Unlock<i data-icon="arrow-right"></i></span></button>
+          </form>
         </div>
-        <div class="playback">
-          <button class="text-btn" id="floor-play" type="button"></button>
-          <button class="text-btn" id="floor-result" type="button" hidden>View log</button>
-          <button class="text-btn" id="floor-stop" type="button" hidden>Stop</button>
+        <div id="readout">
+          <div class="readout-head" aria-live="polite"><strong id="floor-job"></strong><span id="floor-when"></span></div>
+          <ol id="readout-lines"></ol>
+          <div class="playback">
+            <button class="text-btn" id="floor-play" type="button"></button>
+            <button class="text-btn" id="floor-day" type="button" hidden><i data-icon="history"></i>Replay today</button>
+            <button class="text-btn" id="floor-result" type="button" hidden><i data-icon="file-text"></i>Open report</button>
+          </div>
         </div>
       </div>
-      <div id="floor-scroll" tabindex="0" aria-label="Station floor. Select a station to replay its report or preview its animation.">
+    </div>
+    <div class="floor">
+      <div class="wrap" id="floor-scroll" tabindex="0" aria-label="Hermes’ day, 6 AM to 6 PM. Select a station to replay its latest report.">
         <div class="floor-stage">
           <div id="floor-art" aria-hidden="true"></div>
+          <div id="now-tab" aria-label="Current time in Miami"><span>Miami <time id="clock"></time></span></div>
           <div id="stations"></div>
         </div>
       </div>
     </div>
   </div>
+  <noscript>Enable JavaScript to view the Hermes dashboard.</noscript>
   <main class="wrap">
+    <section id="schedule" aria-labelledby="schedule-title">
+      <div class="section-head">
+        <h2 id="schedule-title">Run Record</h2>
+        <div class="head-action" id="scoreboard"></div>
+      </div>
+      <div id="runs"></div>
+    </section>
     <div class="deck">
-    <div class="deck-side">
     <section id="attention" aria-labelledby="attention-title">
       <div class="section-head">
-        <h2 id="attention-title"><i data-icon="triangle-alert"></i>Needs Attention <span class="count mono" id="count" hidden></span></h2>
+        <h2 id="attention-title">Needs Attention <span class="count" id="count" hidden></span></h2>
         <div class="head-action" id="sync"></div>
-      </div>
-      <div id="notice" role="status" hidden></div>
-      <div id="access" class="panel" hidden>
-        <div class="access-title"><i data-icon="lock-keyhole"></i><div><strong>Unlock Hermes reports</strong><p>Use your Arena access key to see findings and review proposals.</p></div></div>
-        <form id="keyform">
-          <label class="field"><i data-icon="key-round"></i><input type="password" required id="key" aria-label="Arena access key" placeholder="Arena access key" autocomplete="current-password" name="arena-key"></label>
-          <button class="angle primary" type="submit"><span>Unlock<i data-icon="arrow-right"></i></span></button>
-        </form>
       </div>
       <div id="findings"></div>
     </section>
-    <div id="scoreboard" role="group" aria-label="Run summary"></div>
-    </div>
-    <section id="schedule" aria-labelledby="schedule-title">
+    <section id="brief" aria-labelledby="brief-title">
       <div class="section-head">
-        <h2 id="schedule-title"><i data-icon="calendar-clock"></i>Run Record</h2>
-        <div class="head-action"><span class="mono" id="synced"></span><span class="mono"><span class="wide">Last 7 days · </span>Eastern time</span></div>
+        <h2 id="brief-title">Today’s Brief</h2>
+        <div class="head-action" id="brief-controls"></div>
       </div>
-      <div id="runs" class="panel"></div>
+      <div id="summary" class="panel"></div>
     </section>
     </div>
     <section id="meter" aria-labelledby="meter-title">
       <div class="section-head">
-        <h2 id="meter-title"><i data-icon="activity"></i>Meter</h2>
+        <h2 id="meter-title">Meter</h2>
         <div id="meter-tools" hidden>
           <select aria-label="Usage source" id="meter-source">
             <option value="reports">Arena reports</option>
@@ -109,15 +125,15 @@
       <div class="panel">
         <div id="meter-lock" class="padded"><button data-unlock class="text-btn">Unlock reports to see token usage</button></div>
         <div id="meter-body" hidden>
-          <div id="meter-top">
-            <div><span class="mono" id="meter-unit">Tokens</span><strong id="meter-total"></strong></div>
+          <div id="meter-side">
+            <span id="meter-unit">Tokens</span><strong id="meter-total"></strong>
             <div id="meter-bands" role="group" aria-label="Token type">
               <button data-band="total">Total</button><button data-band="input">Input</button><button data-band="output">Output</button>
             </div>
+            <div id="meter-models" aria-label="Select model"></div>
+            <p id="meter-readout" aria-live="polite"></p>
           </div>
           <div id="meter-scroll"><canvas id="meter-waves" aria-label="Tokens per model"></canvas></div>
-          <div id="meter-models" aria-label="Select model"></div>
-          <p id="meter-readout" aria-live="polite"></p>
           <p id="meter-settings"></p>
           <div id="meter-foot"><span id="meter-stamp"></span>
             <button id="meter-import" class="text-btn">Import snapshot</button>
@@ -135,16 +151,9 @@
         </div>
       </div>
     </section>
-    <section id="brief" aria-labelledby="brief-title">
-      <div class="section-head">
-        <h2 id="brief-title"><i data-icon="file-text"></i>Today’s Brief</h2>
-        <div class="head-action" id="brief-controls"></div>
-      </div>
-      <div id="summary" class="panel"></div>
-    </section>
     <section id="activity" aria-labelledby="activity-title">
       <div class="section-head">
-        <h2 id="activity-title"><i data-icon="history"></i>Activity Log</h2>
+        <h2 id="activity-title">Activity Log</h2>
         <div id="filters" hidden>
           <label class="field"><i data-icon="search"></i><input type="search" id="search" aria-label="Search loaded activity" placeholder="Search activity"></label>
           <select id="agent" hidden aria-label="Filter by agent"></select>
