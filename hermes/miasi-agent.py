@@ -121,16 +121,19 @@ def writer(now):
 
 def brief(now):
     rows = fetch(ARENA + "/api/activity/list", {"x-arena-key": arena_key()})["activities"]
-    cutoff = (now - datetime.timedelta(hours=24)).isoformat()
-    recent = [{"check": r["status"], "at": r["created_at"][:16], "found": (r.get("task") or "")[:700]}
-              for r in rows if r.get("agent") == "Hermes" and r["status"] not in WRITINGS and r["created_at"] >= cutoff[:19]]
-    if not recent:
+    cutoff = (now - datetime.timedelta(hours=24)).isoformat()[:19]
+    latest = {}
+    for row in rows:  # newest first, so the first report seen for a check is its current state
+        if row.get("agent") == "Hermes" and row["status"] not in WRITINGS and row["created_at"] >= cutoff:
+            latest.setdefault(row["status"], (row.get("task") or "")[:700])
+    if not latest:
         raise Skip("no Hermes reports in the last 24 hours")
     return "Morning brief", (
-        "Write a morning brief for a phone, 90 words at most. First line: how many checks reported and whether anything needs attention. "
+        "Write a morning brief for a phone, 90 words at most. Start with exactly this line: '{} checks reported in the last 24 hours.' "
         "Then list each real problem in one short line with the project name. If nothing is wrong, say so in one line. "
-        "Do not list things that are fine one by one. "
-        + RULES + json.dumps(recent))
+        "Do not list things that are fine, and do not count projects or items yourself. "
+        "Each entry below is the latest result of one check. "
+        .format(len(latest)) + RULES + json.dumps([{"check": k, "found": v} for k, v in latest.items()]))
 
 
 def ask(prompt):
