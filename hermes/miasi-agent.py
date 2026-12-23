@@ -13,6 +13,7 @@ to a phone. Add --dry-run to skip posting to the Arena (the model still runs).
 import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -124,7 +125,9 @@ def brief(now):
     cutoff = (now - datetime.timedelta(hours=24)).isoformat()[:19]
     latest = {}
     for row in rows:  # newest first, so the first report seen for a check is its current state
-        if row.get("agent") == "Hermes" and row["status"] not in WRITINGS and row["created_at"] >= cutoff:
+        # The daily report repeats what the day's checks found, so it can be out of date by morning.
+        summary = re.search(r"daily (?:report|brief|summary)", row["status"] + " " + (row.get("task") or "")[:40], re.I)
+        if row.get("agent") == "Hermes" and row["status"] not in WRITINGS and not summary and row["created_at"] >= cutoff:
             latest.setdefault(row["status"], (row.get("task") or "")[:700])
     if not latest:
         raise Skip("no Hermes reports in the last 24 hours")
