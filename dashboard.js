@@ -24,7 +24,8 @@
   let rows = [], alerts = [], latest = {}, cursor = null, page = 0;
   let key = '', busy = false, loaded = false, lastSync = null, error = '', expanded = false;
   let now = P.eastern(new Date()), requestId = 0, showMore = false;
-  const pageSize = 10;
+  const pageSize = 7;
+  const knox = P.agents[0];
   const reportFor = row => esc(row.id);
   const tag = (kind,label) => `<span class="state ${kind}">${icon(symbols[kind])}${esc(label || labels[kind])}</span>`;
   const review = row => decisions[row.id]?.choice;
@@ -52,9 +53,9 @@
       <button class="text-btn" data-refresh ${busy ? 'disabled' : ''}>${icon('refresh-cw')}${busy ? 'Syncing' : 'Refresh'}</button>
       <button class="icon-btn" data-lock title="Lock Arena and forget key" aria-label="Lock Arena and forget key">${icon('lock-keyhole-open')}</button>` : '';
     $('lock').hidden = !(loaded || key);
-    drawShift();
+    drawCard();
     if (!loaded) {
-      $('findings').innerHTML = key && busy ? '<p class="quiet">Reading Hermes’ reports…</p>' : `<p class="quiet">Findings and proposals appear here. ${accessButton()}</p>`;
+      $('findings').innerHTML = key && busy ? '<p class="quiet">Reading Knox’s reports…</p>' : `<p class="quiet">Findings and proposals appear here. ${accessButton()}</p>`;
       return;
     }
     if (!alerts.length) {
@@ -63,7 +64,7 @@
     }
     const groups = P.grouped(alerts);
     const items = (expanded ? groups : groups.slice(0,4)).map(({row, kind, section, text, message, names}) => {
-      const job = section === 'other' ? { title:row.agent + ' · ' + row.status } : jobFor(section) || jobFor('daily');
+      const job = section === 'other' ? { title:P.agentName(row) + ', ' + row.status } : jobFor(section) || jobFor('daily');
       const many = names.length > 1;
       return `<button class="finding ${kind}" ${row ? 'data-row="' + reportFor(row) + '"' : 'data-job="' + job.id + '"'}>
         ${icon(symbols[kind])}
@@ -76,18 +77,61 @@
       `<button class="text-btn see-all" data-expand>${expanded ? 'Show fewer' : 'Show ' + (groups.length - 4) + ' more'} ${icon('chevron-down')}</button>` : '');
   }
 
-  // One sentence under the title: how today is going, and whether anything needs a person.
-  function drawShift() {
-    const name = `<b>Hermes</b><span class="tag">Pilot</span>`;
+  const compact = n => n >= 1e6 ? (n/1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n/1e3) + 'k' : n.toLocaleString('en-US');
+  // What the loaded history says about the agent: the figures on his card and in his full report.
+  function record() {
+    const log = P.runLog(rows,now,7);
+    const mine = rows.filter(P.isHermes);
+    const tasks = P.tally(rows);
+    const tokens = mine.reduce((sum,r) => sum + (Number.isSafeInteger(r.token_usage) && r.token_usage > 0 ? r.token_usage : 0),0);
+    return { log, mine, tasks, tokens, onTime: log.ran ? Math.round((log.ran - log.late) / log.ran * 100) : null,
+      extra: tasks.filter(t => t.kind !== 'check') };
+  }
+  // Knox's report card: who he is, how the week went, and what he has run.
+  function drawCard() {
+    const name = `<b>${knox.name}</b><span class="tag">${knox.role}</span>`;
+    const skills = counts => `<div class="card-skills">${P.tally(counts ? rows : []).filter(t => t.kind === 'check').map(t =>
+      `<button data-job="${t.id}" title="${esc(t.title)}, ${t.when}">${icon(t.icon)}<span>${esc(t.title.replace(/ checks?$| proposal$| report$/,''))}</span>${counts ? `<b>${t.runs}</b>` : ''}</button>`).join('')}
+      <button data-agent class="more">${icon('arrow-right')}<span>${counts ? 'Full report' : 'What he does'}</span></button></div>`;
     if (!loaded) {
       $('shift-line').innerHTML = name + `<span>${key && busy ? 'Reading today’s reports…' : 'runs five checks a day, three hours apart.'}</span>`;
+      $('card-body').innerHTML = skills(false);
       return;
     }
-    const day = P.runLog(rows,now,1).days[0];
+    const { log, mine, tasks, tokens, onTime } = record();
+    const day = log.days[0];
     const next = P.jobs.find(j => j.hour * 60 > now.minutes);
     const count = day.ran === P.jobs.length ? 'reported all five checks today.' : `has reported ${day.ran} of ${P.jobs.length} checks today.`;
     $('shift-line').innerHTML = name + `<span>${count}${next ? ` Next is the ${next.title.toLowerCase().replace(/ checks$/,' check')}${next.id === 'infra' ? ' check' : ''} at ${P.atHour(next.hour)}.` : ''}</span>` +
       (alerts.length ? `<a class="needs" href="#attention">${icon('triangle-alert')}${alerts.length} ${alerts.length === 1 ? 'needs' : 'need'} attention</a>` : '');
+    const gaps = [log.missed ? log.missed + ' missed' : '', log.late ? log.late + ' late' : ''].filter(Boolean).join(', ');
+    const ring = log.due ? log.ran / log.due : 0;
+    $('card-body').innerHTML = `<div class="card-stats">
+      <div class="ring ${log.missed ? 'short' : ''}"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="${(ring*100).toFixed(1)} 100"/></svg>
+        <p><b>${log.ran}<i>/${log.due}</i></b><span>scheduled runs, 7 days${gaps ? ` <em>${gaps}</em>` : ''}</span></p></div>
+      <p><b>${onTime === null ? 'None yet' : onTime + '%'}</b><span>on time</span></p>
+      <p><b>${tasks.length}</b><span>tasks on his schedule</span></p>
+      <p><b>${mine.length}${cursor ? '+' : ''}</b><span>reports on record</span></p>
+      ${tokens ? `<p><b>${compact(tokens)}</b><span>tokens used</span></p>` : ''}</div>` + skills(true);
+  }
+  // The full report: everything he is scheduled to do, and what the loaded history shows he did.
+  function openAgent() {
+    const { log, mine, tasks, tokens, onTime } = record();
+    const models = [...new Set(mine.map(r => String(r.model || '').trim()).filter(Boolean))];
+    const group = (kind,title,note) => `<div class="detail-section"><h3>${title}</h3><p class="sub">${note}</p><div class="task-list">${tasks.filter(t => t.kind === kind).map(t =>
+      `<button ${t.last ? 'data-row="' + reportFor(t.last) + '"' : t.id ? 'data-job="' + t.id + '"' : 'disabled'}>${icon(t.icon)}
+        <span><strong>${esc(t.title)}</strong><small>${t.when} ET${loaded ? t.last ? ', last ' + stamp(t.last.created_at) : ', no report loaded' : ''}</small></span>
+        ${loaded ? `<b>${t.runs}</b>` : ''}${t.last ? rowTag(t.last) : ''}</button>`).join('')}</div></div>`;
+    openDrawer(detailTitle(knox.name,knox.role + ' agent. ' + knox.about) + (loaded ?
+      `<dl><dt>Scheduled runs reported, 7 days</dt><dd>${log.ran} of ${log.due}</dd><dt>On time</dt><dd>${onTime === null ? 'No runs yet' : onTime + '%'}${log.late ? ', ' + log.late + ' late' : ''}</dd>
+      <dt>Missed</dt><dd>${log.missed}</dd><dt>Reports on record</dt><dd>${mine.length}${cursor ? ' loaded, older ones exist' : ''}</dd>
+      <dt>Tokens used</dt><dd>${tokens ? tokens.toLocaleString('en-US') : 'None reported'}</dd>${models.length ? `<dt>Models</dt><dd>${esc(models.join(', '))}</dd>` : ''}
+      <dt>Open findings</dt><dd>${alerts.length}</dd></dl>` : `<p class="sub">Unlock to see his numbers. ${accessButton()}</p>`) +
+      group('check','Scheduled checks','One station each on the floor. Late means more than 15 minutes after the scheduled time.') +
+      group('watch','Watches','They raise findings but have no station.') +
+      group('writing','Writing','Each reports its own tokens and cost.') +
+      (loaded ? `<p class="sub">Counts cover the reports loaded in this browser. A run counts only when its report reached the Arena.</p>
+        <button class="text-btn" data-history="">All of his activity ${icon('arrow-right')}</button>` : ''));
   }
 
   function itemList(items) {
@@ -98,59 +142,31 @@
       return `<li class="${k} ${pair ? 'pair' : ''}">${value}</li>`;
     }).join('')}</ul>`;
   }
-  function briefBlock(group) {
-    const job = jobFor(group.id);
-    const items = group.id === 'web' || group.id === 'infra' ?
-      [...group.items].sort((a,b) => Number(P.severity(a) === 'reported') - Number(P.severity(b) === 'reported')) : group.items;
-    const first = items.slice(0,3), extra = items.slice(3);
-    return `<article><h3>${icon(job?.icon || 'file-text')}${esc(group.title)}</h3>
-      ${itemList(first)}
-      ${extra.length ? `<details><summary>${extra.length} more results</summary>${itemList(extra)}</details>` : ''}</article>`;
-  }
-  function drawBrief() {
-    const row = latest.daily;
-    const date = row ? P.eastern(row.created_at).day : now.day;
-    const dated = date !== now.day;
-    $('brief-controls').innerHTML = (dated ? '' : `<span class="synced">${longDate(row?.created_at || Date.now())}</span>`) +
-      (row ? rawButton(row) : '');
-    if (!row) {
-      $('summary').innerHTML = `<div class="empty-brief"><div><strong>${loaded ? 'Waiting for the first daily report' : 'Hermes daily report'}</strong>
-        <p>${loaded ? 'No daily report in the loaded history. Individual check results appear below.' : 'Infrastructure, website results, code checks and proposals in one report.'}</p></div>
-        <span class="when">${icon('clock-3')}6:00 PM ET</span></div>`;
-      return;
-    }
-    const sections = P.reportSections(row.task);
-    const groups = sections.filter(s => s.id !== 'notes');
-    const notes = sections.filter(s => s.id === 'notes');
-    $('summary').innerHTML = (dated ?
-      `<div class="report-date">Showing ${longDate(row.created_at)}. ${now.minutes < 1095 ? 'Today’s report is scheduled for 6:00 PM ET.' : 'Today’s report has not arrived.'}</div>` : '') +
-      (groups.length ? `<div class="brief-grid">${groups.map(briefBlock).join('')}</div>` : '') +
-      (notes.length ? `<div class="notes">${notes.map(n => `<p><strong>${esc(n.title)}</strong> ${esc(n.items.join(' · '))}</p>`).join('')}</div>` : '') +
-      (!sections.length ? '<p class="padded">No findings included. Open the raw log for details.</p>' : '');
-  }
   const runMarks = { ran:'circle-check', late:'clock-3', missed:'circle-x', due:'refresh-cw', upcoming:'clock-3', untracked:'' };
   const resultMarks = { failed:'circle-x', missing:'circle-help', approval:'clipboard-check', review:'triangle-alert' };
   const dayName = day => displayDate(day + 'T17:00Z',{ weekday:'short' });
   const dayDate = day => displayDate(day + 'T17:00Z',{ month:'short', day:'numeric' });
-  // On-time runs share their column's time, so a cell only names a time when it differs.
-  function runCell(cell, day) {
+  // Each station carries today's result and the six days before it, so the week reads down the floor.
+  function mark(cell, day) {
     const { job, state, row, late } = cell;
-    const when = dayName(day) + ' ' + dayDate(day) + ', ' + job.title;
-    if (state === 'untracked') return `<td><span class="run untracked" title="Before the loaded history" aria-label="${esc(when)}: before the loaded history"><i></i></span></td>`;
+    const when = dayName(day) + ' ' + dayDate(day);
+    if (state === 'untracked' || state === 'upcoming' || state === 'due') {
+      const text = state === 'untracked' ? 'before the loaded history' : state === 'due' ? 'due now' : 'due ' + P.atHour(job.hour);
+      return `<span class="day ${state}" title="${when}: ${text}"></span>`;
+    }
     if (!row) {
       // A run before the scheduled time is shown, but it does not stand in for the scheduled one.
       const early = cell.early;
-      const note = early ? 'ran early, ' + time(early.created_at) : 'due ' + P.atHour(job.hour);
-      return `<td><button class="run missed" ${early ? 'data-row="' + reportFor(early) + '"' : 'data-job="' + job.id + '"'} aria-label="${esc(when)}: no report at the scheduled time, ${note}">
-        ${icon(runMarks.missed)}<span><b>No report</b>${early ? `<small>${note}</small>` : ''}</span></button></td>`;
+      const note = 'no report' + (early ? ', ran early ' + time(early.created_at) : '');
+      return `<button class="day missed" ${early ? 'data-row="' + reportFor(early) + '"' : 'data-job="' + job.id + '"'} title="${when}: ${note}" aria-label="${esc(job.title)}, ${when}: ${note}"></button>`;
     }
     const kind = review(row) ? 'reported' : P.result(row);
-    const found = review(row) || labels[kind];
-    return `<td><button class="run ${state} ${kind}" data-row="${reportFor(row)}" title="${time(row.created_at)}" aria-label="${esc(when)}: reported ${time(row.created_at)}${state === 'late' ? ', ' + late + ' minutes late' : ''}, ${esc(found)}">
-      ${icon(resultMarks[kind] || runMarks.ran)}<span><b>${esc(found)}</b>${state === 'late' ? `<small>${late} min late</small>` : ''}</span></button></td>`;
+    const found = (review(row) || labels[kind]) + (state === 'late' ? ', ' + late + ' min late' : '');
+    return `<button class="day ${kind} ${state}" data-row="${reportFor(row)}" title="${when}: ${esc(found)}" aria-label="${esc(job.title)}, ${when}: ${esc(found)}"></button>`;
   }
-  // Today is the row under the floor. Each station carries its own result.
-  function drawToday(day) {
+  function drawToday() {
+    const log = loaded ? P.runLog(rows,now,7) : null;
+    const day = log?.days[0];
     const next = P.jobs.find(j => j.hour * 60 > now.minutes);
     const cells = P.jobs.map((job,i) => day ? { ...day.cells[i], next:job === next } : null);
     P.jobs.forEach((job,i) => {
@@ -162,27 +178,11 @@
         (kind ? ' ' + kind : cell?.state === 'missed' ? ' missed' : cell?.next ? ' is-next' : '');
       button.querySelector('.station-state').innerHTML = `<time>${P.atHour(job.hour).replace(':00','')}</time>` +
         (text ? `<span>${cell.row ? icon(resultMarks[kind] || runMarks.ran) : ''}${esc(text)}</span>` : '');
+      window.HermesFloor.weeks[i].innerHTML = log ? [...log.days].reverse().map(d => mark(d.cells[i],d.day)).join('') : '';
     });
-    window.HermesFloor.dock.innerHTML = `<strong>Today</strong><span>${dayName(now.day)} ${dayDate(now.day)}</span>`;
+    window.HermesFloor.dock.innerHTML = `<strong>Today</strong><span>${dayName(now.day)} ${dayDate(now.day)}</span>` +
+      (log ? `<small>Past 7 days, today last</small>` : '');
     window.HermesFloor.shift(cells.filter(Boolean));
-  }
-  function drawRuns() {
-    if (!loaded) {
-      drawToday(null);
-      $('scoreboard').innerHTML = '';
-      $('runs').innerHTML = `<p class="quiet">${key && busy ? 'Reading the last seven days…' : 'Seven days of scheduled runs, one column per check. ' + accessButton()}</p>`;
-      return;
-    }
-    const log = P.runLog(rows,now,7);
-    drawToday(log.days[0]);
-    const head = `<thead><tr><th scope="col"><span class="sr">Day</span></th>${P.jobs.map(job =>
-      `<th scope="col"><button data-job="${job.id}" title="${esc(job.description)}">${icon(job.icon)}<span>${job.title}</span></button></th>`).join('')}</tr></thead>`;
-    const body = log.days.slice(1).map(d => `<tr><th scope="row"><strong>${dayName(d.day)}</strong><span>${dayDate(d.day)}</span>
-      <em class="${d.due && d.ran < d.due ? 'short' : ''}">${d.due ? d.ran + '/' + d.due : ''}</em></th>${d.cells.map(c => runCell(c,d.day)).join('')}</tr>`).join('');
-    const gaps = [log.missed ? log.missed + ' missed' : '', log.late ? log.late + ' late' : ''].filter(Boolean).join(', ');
-    $('scoreboard').innerHTML = `<span class="score">${log.due ? `<b>${log.ran} of ${log.due}</b> reported in 7 days${gaps ? `, <em>${gaps}</em>` : ', none late'}` : 'No runs due yet'}</span>`;
-    $('runs').innerHTML = `<table class="run-table">${head}<tbody>${body}</tbody></table>
-      <p class="run-key">Late means more than 15 minutes after the scheduled time. A run counts only when its report reached the Arena.${log.days.some(d => d.cells.some(c => c.state === 'untracked')) ? ` Blank slots are older than the oldest ${cursor ? 'loaded' : 'recorded'} report.` : ''}</p>`;
   }
   function drawLog() {
     $('filters').hidden = !loaded;
@@ -194,7 +194,7 @@
     const agents = [...new Set(rows.map(r => r.agent))];
     const selected = $('agent').value;
     $('agent').hidden = agents.length <= 1;
-    $('agent').innerHTML = '<option value="">All agents</option>' + agents.map(a=>`<option>${esc(a)}</option>`).join('');
+    $('agent').innerHTML = '<option value="">All agents</option>' + agents.map(a=>`<option value="${esc(a)}">${esc(P.agentName({agent:a}))}</option>`).join('');
     $('agent').value = agents.includes(selected) ? selected : '';
     const query = $('search').value.trim().toLowerCase();
     const list = rows.filter(r => (!$('agent').value || r.agent === $('agent').value) &&
@@ -204,8 +204,8 @@
     page = Math.min(page,pages - 1);
     const records = list.slice(page * pageSize, (page + 1) * pageSize).map(row => {
       const summary = row.task || row.status;
-      return `<button class="log-row" data-raw="${reportFor(row)}" aria-label="Raw log for ${esc(row.agent)} · ${esc(jobName(row))} · ${stamp(row.created_at)}">
-        <time>${stamp(row.created_at)}</time><span class="agent-name">${esc(row.agent)}</span>
+      return `<button class="log-row" data-raw="${reportFor(row)}" aria-label="Raw log for ${esc(P.agentName(row))} · ${esc(jobName(row))} · ${stamp(row.created_at)}">
+        <time>${stamp(row.created_at)}</time>${agents.length > 1 ? `<span class="agent-name">${esc(P.agentName(row))}</span>` : ''}
         <span class="log-title"><strong>${esc(jobName(row))}</strong><span>${esc(summary)}</span></span>
         ${rowTag(row)}${icon('chevron-right')}</button>`;
     }).join('');
@@ -219,8 +219,7 @@
     now = P.eastern(new Date());
     ({ latest,alerts } = loaded ? P.dashboard(rows,now,decisions) : { latest:{}, alerts:[] });
     drawAttention();
-    drawBrief();
-    drawRuns();
+    drawToday();
     drawLog();
   }
 
@@ -247,14 +246,14 @@
       if (original) return body + `<button data-row="${reportFor(original)}" class="text-btn">Review original proposal ${icon('arrow-right')}</button>`;
     }
     return body + (!isProposal ? '' : `<div class="review-box"><h3>Proposal review</h3>
-      <p>Decisions stay in this browser. Hermes won’t run or deploy changes.</p>
+      <p>Decisions stay in this browser. Knox won’t run or deploy changes.</p>
       ${review(row) ? `<div class="row-top"><strong>${esc(review(row))}</strong><button class="text-btn" data-choice="Undo" data-id="${reportFor(row)}">Undo</button></div>` :
         `<div class="choices"><button data-choice="Approved" data-id="${reportFor(row)}">Record approval</button><button data-choice="Declined" data-id="${reportFor(row)}">Decline</button></div>`}</div>`);
   }
   function openRow(row,raw) {
     const replay = P.jobId(row) !== 'other' && window.HermesFloor ?
       `<button class="text-btn" data-replay="${reportFor(row)}">${icon('history')}Replay station</button>` : '';
-    openDrawer(detailTitle(jobName(row), row.agent + ' · ' + stamp(row.created_at) + ' ET') +
+    openDrawer(detailTitle(jobName(row), P.agentName(row) + ' · ' + stamp(row.created_at) + ' ET') +
       `<div class="row-top">${rowTag(row)}${raw ? `<button data-row="${reportFor(row)}" class="text-btn">${icon('file-text')}Read findings</button>` : rawButton(row)}${replay}</div>` +
       (raw ? `<div class="row-top raw-head"><h3>Raw log</h3><button class="text-btn" data-copy="${reportFor(row)}">${icon('copy')}Copy JSON</button></div>
         <pre>${esc(JSON.stringify(row,null,2))}</pre>` : rowBody(row)));
@@ -265,7 +264,7 @@
     const sites = window.ARENA_SITES;
     const workflows = window.ARENA_WORKFLOWS;
     const link = (url,title) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}${icon('arrow-up-right')}</a>`;
-    openDrawer(detailTitle('Infrastructure','Hermes monitors the pilot. Manual tools below run separately.') +
+    openDrawer(detailTitle('Infrastructure','Knox reports on the pilot. The manual tools below run separately.') +
       `<div class="tool-links"><a href="/tools.html">${icon('panels-top-left')}Operations room ${icon('arrow-right')}</a>
       <a href="/tools.html#command-suite">${icon('git-branch')}Projects & deployments ${icon('arrow-right')}</a>
       <a href="/board/">${icon('layers')}Portfolio board ${icon('arrow-right')}</a></div>
@@ -386,6 +385,7 @@
       $('workspace').scrollIntoView();
       (key ? document.querySelector('[data-refresh]') : $('key')).focus({preventScroll:true});
     }
+    if ('agent' in d) openAgent();
     if (d.job) openJob(d.job);
     if (row && (d.raw || d.row)) openRow(row,!!d.raw);
     if (row && d.replay) {
@@ -402,7 +402,7 @@
       if (!storage.write(decisionKey,JSON.stringify(decisions))) error = 'Review saved for this session only.';
       draw(); openRow(row,false);
     }
-    if (d.page || d.history) {
+    if (d.page || 'history' in d) {
       if (d.page) page += Number(d.page);
       else {
         $('drawer').close(); $('filter').value = d.history; $('search').value = $('agent').value = ''; page = 0;

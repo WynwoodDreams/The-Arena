@@ -1,4 +1,4 @@
-// Hermes at work. A replay walks him to a station, reads the actual report line by line, then drops
+// Knox at work. A replay walks him to a station, reads the actual report line by line, then drops
 // the page into that day's slot in the record. Nothing here starts a job or claims one is running.
 (() => {
   'use strict';
@@ -13,7 +13,7 @@
   const smooth = x => x*x*(3-2*x);
 
   // Every timing on the floor lives here.
-  const T = { crouch:130, line:270, read:520, hold:620, preview:1700, toss:560, between:420, top:430, accel:1150 };
+  const T = { patrol:6500, inspect:2400, crouch:130, line:270, read:520, hold:620, preview:1700, toss:560, between:420, top:430, accel:1150 };
   const OUT = 'cubic-bezier(.16,1,.3,1)', ARC = 'cubic-bezier(.45,0,.75,.6)';
 
   const stage = $('workspace'), view = $('floor-scroll'), scene = $('floor-art');
@@ -25,7 +25,13 @@
   const dock = document.createElement('div');
   dock.id = 'today-label';
   $('stations').append(dock);
+  const weeks = [];
   const buttons = jobs.map((job,index) => {
+    const cell = document.createElement('div');
+    cell.className = 'station-cell';
+    const week = document.createElement('div');
+    week.className = 'week';
+    weeks.push(week);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'station-btn';
@@ -34,12 +40,13 @@
     // Pointing at a station makes him look that way.
     btn.onpointerenter = () => { if (!act) glance = Math.sign(stand(index) - body.x); };
     btn.onpointerleave = () => { glance = 0; };
-    $('stations').append(btn);
+    cell.append(btn,week);
+    $('stations').append(cell);
     return btn;
   });
 
   let results = {}, last = null, ready = false, act = null, focus = null, onRaw, queue = [], today = [];
-  let frame = 0, lastFrame = 0, glance = 0, clocked = false;
+  let frame = 0, lastFrame = 0, glance = 0, clocked = false, idle = 0, beat = 0;
   let previewRequested = location.hash === '#preview-code';
   const body = { x:HOME, v:0, dir:1, face:1, phase:0, lean:0, leanV:0, head:0, headV:0, reach:0, squash:0, t:0, carrying:false };
 
@@ -63,23 +70,34 @@
         value: worst ? found[worst] : p.items.length > 1 ? p.items.length + ' results' : p.items[0] };
     });
     const asks = P.issues(row);
-    return parts.flatMap(p => p.items).map(text => {
+    const lines = parts.flatMap(p => p.items).map(text => {
       const pair = text.match(/^([^:]{1,38}):\s+(.+)$/);
       const kind = asks.some(a => a.kind === 'approval' && a.text === text) ? 'approval' : tone(text);
       return pair ? { kind, name:pair[1], value:pair[2] } : { kind, name:text, value:'' };
     });
+    // Three or more results that say the same thing read as one line. Anything different keeps its own.
+    const groups = [];
+    for (const line of lines) {
+      const same = line.value && groups.find(g => g.value && g.kind === line.kind && g.value === line.value);
+      if (same) same.names.push(line.name); else groups.push({ ...line, names:[line.name] });
+    }
+    const noun = P.jobId(row) === 'web' ? 'sites' : 'results';
+    return groups.flatMap(g => g.names.length > 2 ? [{ kind:g.kind, value:g.value, n:g.names.length, hint:g.names.join(', '),
+      name:(g.names.length === lines.length ? 'All ' : '') + g.names.length + ' ' + noun }] : g.names.map(name => ({ kind:g.kind, name, value:g.value })));
   }
+  const perSlot = lines => lines.flatMap(l => Array(l.n || 1).fill(l));
   function showLines(lines,done) {
-    const room = 8;
+    const room = 4;
     const shown = lines.length > room ? lines.slice(0,room-1) : lines;
-    $('readout-lines').innerHTML = shown.map(l => `<li class="${l.kind} ${l.name.length > 44 ? 'long' : ''} ${done ? 'on' : ''}">${icon(symbols[l.kind])}<b>${esc(l.name)}</b>${l.value ? `<span>${esc(l.value)}</span>` : ''}</li>`).join('') +
+    $('readout-lines').innerHTML = shown.map(l => `<li class="${l.kind} ${l.name.length > 44 ? 'long' : ''} ${done ? 'on' : ''}" ${l.hint ? `title="${esc(l.hint)}"` : ''}>${icon(symbols[l.kind])}<b>${esc(l.name)}</b>${l.value ? `<span>${esc(l.value)}</span>` : ''}</li>`).join('') +
       (lines.length > room ? `<li class="more ${done ? 'on' : ''}">${lines.length - shown.length} more in the report</li>` : '');
     return [...$('readout-lines').children];
   }
   function fillSlots(index,lines) {
     const slots = [...bays[index].querySelectorAll('.slot')];
-    slots.forEach((s,i) => { s.classList.remove('on','failed','missing','approval','review','passed','reported'); if (lines[i]) s.classList.add(lines[i].kind); });
-    return slots.slice(0,lines.length);
+    const each = perSlot(lines);
+    slots.forEach((s,i) => { s.classList.remove('on','failed','missing','approval','review','passed','reported'); if (each[i]) s.classList.add(each[i].kind); });
+    return slots.slice(0,each.length);
   }
   function say(index,when) {
     $('floor-job').textContent = index < 0 ? '' : jobs[index].title;
@@ -163,7 +181,7 @@
     spring('head', crouching ? 3 : -speed*6 - clamp(a,-1.2,1.2)*6, dt, 210, 12);
     body.squash += ((crouching ? 1 : 0) - body.squash)*(1-Math.exp(-dt*24));
     body.face += (body.dir-body.face)*(1-Math.exp(-dt*20));
-    body.reach += ((act?.mode === 'work' ? 1 : 0) - body.reach)*(1-Math.exp(-dt*13));
+    body.reach += ((act?.mode === 'work' || act?.mode === 'inspect' ? 1 : 0) - body.reach)*(1-Math.exp(-dt*13));
   }
   function follow() {
     if (view.scrollWidth > view.clientWidth+2) view.scrollLeft = body.x/1200*view.scrollWidth - view.clientWidth*.42;
@@ -185,19 +203,23 @@
     const ms = lastFrame ? Math.min(50,now-lastFrame) : 16;
     lastFrame = now;
     body.t += ms;
-    if (act) { act.ms += ms; advance(); }
+    if (act) { act.ms += ms; idle = 0; advance(); }
+    else if (ready && !reduced.matches && (idle += ms) > T.patrol) patrol();
     // Two half steps keep the springs steady when frames are slow.
     if (ms > 0) { travel(ms/2000); travel(ms/2000); }
     pose();
-    if (act?.mode === 'walk') follow();
+    if (act?.mode === 'walk' && !act.patrol) follow();
     frame = requestAnimationFrame(step);
   }
   const enter = mode => { act.mode = mode; act.ms = 0; };
   function advance() {
     if (act.mode === 'walk' && body.x === act.x) {
+      if (act.patrol) { enter('inspect'); if (act.index >= 0) bays[act.index].classList.add('working'); return; }
       enter('work');
       if (!act.quiet) { bays[act.index].classList.add('working'); stage.classList.add('reading'); }
       if (act.quiet) finish();
+    } else if (act.mode === 'inspect') {
+      if (act.ms > (act.index < 0 ? 900 : T.inspect)) { bays[act.index]?.classList.remove('working'); act = null; idle = 0; }
     } else if (act.mode === 'work') {
       while (act.shown < act.items.length && act.ms > 180 + act.shown*T.line) reveal(act.shown++);
       const end = act.row ? 180 + act.items.length*T.line + T.read : T.preview;
@@ -214,14 +236,24 @@
       deliver(act.row,act.index,act);
     } else if (act.mode === 'toss' && act.ms > T.toss + T.between) finish();
   }
+  // Between replays he makes the rounds of the stations that reported today. It is ambience: the
+  // report on screen does not change, and nothing here says a job is running.
+  function patrol() {
+    idle = 0;
+    const stops = today.map((c,i) => c.row ? i : -2).filter(i => i > -2);
+    if (!stops.length) return;
+    const here = stops.findIndex(i => Math.abs(stand(i) - body.x) < 2);
+    const index = stops.length === 1 ? (here < 0 ? stops[0] : -1) : stops[(Math.max(here,0) + 1 + (beat++ % (stops.length - 1))) % stops.length];
+    act = { index, row:null, quiet:true, patrol:true, mode:'walk', x:index < 0 ? HOME : stand(index), ms:0, shown:0, items:[], slots:[] };
+  }
   function reveal(i) {
     act.items[i]?.classList.add('on');
-    act.slots[i]?.classList.add('on');
+    act.slots.slice(act.cuts[i], i === act.items.length - 1 ? act.slots.length : act.cuts[i+1]).forEach(s => s.classList.add('on'));
     if (!reduced.matches) $('slash').animate([{filter:'brightness(2)',opacity:1},{filter:'brightness(1)',opacity:.8}],{duration:T.line*1.1,easing:OUT});
   }
   // The finished page falls into the slot it belongs to: today's cell, or an older day in the record.
   function slotFor(row,index) {
-    const cell = [...document.querySelectorAll('#runs [data-row]')].find(el => el.dataset.row === row.id);
+    const cell = [...document.querySelectorAll('#stations .day[data-row]')].find(el => el.dataset.row === row.id);
     return cell || buttons[index];
   }
   function deliver(row,index,owner) {
@@ -258,7 +290,9 @@
     $('floor-day').hidden = true;
     $('floor-result').hidden = !row;
     mark(index);
-    act = { index, row, automatic, mode:'walk', x:stand(index), ms:0, shown:0, items:showLines(lines,false), slots:row ? fillSlots(index,lines) : [] };
+    const cuts = [0];
+    lines.forEach(l => cuts.push(cuts.at(-1) + (l.n || 1)));
+    act = { index, row, automatic, mode:'walk', x:stand(index), ms:0, shown:0, cuts, items:showLines(lines,false), slots:row ? fillSlots(index,lines) : [] };
     if (automatic) buttons[index].classList.add('pending');
     if (reduced.matches) { body.x = act.x; finish(); return; }
     start();
@@ -328,13 +362,13 @@
   }
 
   $('floor-play').onclick = () => {
-    if (act) {
+    if (act && !act.quiet) {
       queue = [];
       const { index,row } = act;
       if (row) { focus = row; body.x = stand(index); }
       rest(row || last,!!row);
       if (row) land(slotFor(row,index),index);
-    } else play(focus ? indexOf(focus) : 2,focus);
+    } else { queue = []; play(focus ? indexOf(focus) : 2,focus); }
   };
   $('floor-day').onclick = () => {
     const rows = today.map(c => c.row).filter(Boolean);
@@ -392,7 +426,7 @@
     }
   }
   addEventListener('hashchange',() => { if (location.hash === '#preview-code') previewCode(); });
-  window.HermesFloor = { update, shift, setClock, buttons, dock,
+  window.HermesFloor = { update, shift, setClock, buttons, weeks, dock,
     offerPreview() { if (previewRequested) previewCode(); },
     replay(row) { queue = []; play(indexOf(row),row); view.scrollIntoView({block:'center'}); }
   };

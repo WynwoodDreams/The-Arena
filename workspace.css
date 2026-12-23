@@ -1,13 +1,13 @@
 /* The stage: Hermes stands behind his own shift. The floor is a clock, 3 hours to a station. */
 .stage{
-  --w:min(100vw - var(--gutter) * 2,1500px);--floor:calc(var(--w) * .14333);--cells:62px;
-  --upper:clamp(286px,calc(100svh - var(--bar) - var(--floor) - var(--cells) - 46px),max(286px,min(470px,24vw)));
+  --w:min(100vw - var(--gutter) * 2,1500px);--floor:calc(var(--w) * .14333);--cells:86px;
+  --upper:clamp(356px,calc(100svh - var(--bar) - var(--floor) - var(--cells) - 20px),max(356px,min(480px,25vw)));
   position:relative;isolation:isolate;overflow:hidden;background:#020304;border-bottom:1px solid var(--line);
 }
-.photo{position:absolute;z-index:-1;top:0;right:0;height:calc(var(--upper) * 1.4);aspect-ratio:3;
-  mask:linear-gradient(90deg,transparent 0,#000 34%,#000 88%,#0009),linear-gradient(#000 66%,transparent 84%);mask-composite:intersect;transition:translate .9s var(--out)}
+.photo{position:absolute;z-index:-1;top:0;right:-5vw;height:calc(var(--upper) * 1.12);aspect-ratio:3;
+  mask:linear-gradient(90deg,transparent 0,#000 34%,#000 88%,#0009),linear-gradient(#000 74%,transparent 92%);mask-composite:intersect;transition:translate .9s var(--out)}
 /* Keeps the report readable where the racks run behind it. */
-.stage:after{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;background:linear-gradient(90deg,#020304 0,#020304d9 34%,#02030400 56%)}
+.stage:after{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;background:linear-gradient(90deg,#020304 0,#020304d9 38%,#02030400 60%)}
 .photo img,.photo svg,.lights{position:absolute;inset:0;width:100%;height:100%;display:block}
 .photo svg{overflow:visible}
 /* The rack lights are lifted from the photograph itself, so they twinkle exactly where they are. */
@@ -23,11 +23,32 @@
 #beam{opacity:0;mix-blend-mode:screen;transform-origin:1006px 274px;transform:scaleY(.2);transition:opacity .35s ease-in,transform .35s ease-in}
 .reading #beam{opacity:1;transform:none;transition:opacity .3s,transform .7s var(--out)}
 
-.stage-top{min-height:var(--upper);padding-block:clamp(18px,3.4svh,38px) 12px;display:flex;flex-direction:column;gap:clamp(12px,2.2svh,28px)}
+.stage-top{min-height:var(--upper);padding-block:clamp(16px,3svh,34px) 10px;display:flex;flex-direction:column;gap:clamp(10px,2svh,24px)}
 h1{font-size:clamp(28px,2.5vw,38px);font-weight:900;line-height:1;transform:skewX(-12deg);transform-origin:left bottom}
 h1 span{color:var(--cyan)}
-#shift-line{margin-top:12px;color:var(--soft);font-size:14px;line-height:1.6;max-width:min(900px,60vw)}
+#agent-card{margin-top:12px;width:min(820px,56vw)}
+#shift-line{color:var(--soft);font-size:14px;line-height:1.6}
 #shift-line .tag{margin:0 9px 0 8px}
+/* Knox's report card. */
+#card-body{margin-top:12px;padding:12px 0 0;border-top:1px solid #ffffff1f}
+.card-stats{display:flex;flex-wrap:wrap;align-items:center;gap:8px clamp(16px,2.2vw,34px)}
+.card-stats p,.ring{display:grid;line-height:1.2}
+.card-stats b{font-size:22px;font-weight:850;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.card-stats b i{font-style:normal;font-size:.62em;color:var(--muted);letter-spacing:0}
+.card-stats span{font-size:12px;color:var(--muted)}
+.card-stats em{font-style:normal;color:#ffac4d}
+.ring{grid-template-columns:40px auto;align-items:center;column-gap:11px}
+.ring svg{width:40px;height:40px;rotate:-90deg}
+.ring circle{fill:none;stroke:#ffffff1c;stroke-width:5}
+.ring circle+circle{stroke:var(--green);stroke-linecap:round;animation:fill-ring 1s var(--out) backwards}
+.ring.short circle+circle{stroke:#ffac4d}
+@keyframes fill-ring{from{stroke-dasharray:0 100}}
+.card-skills{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.card-skills button{display:inline-flex;align-items:center;gap:7px;height:27px;padding:0 10px;font-size:12.5px;font-weight:600;background:#ffffff0f;border-radius:3px;white-space:nowrap}
+.card-skills .icon{color:var(--cyan);font-size:13px}
+.card-skills b{font:500 12px var(--mono);color:var(--muted)}
+.card-skills .more{background:none;color:var(--cyan);padding-inline:6px}
+.card-skills button:hover{background:#ffffff1c}
 #shift-line b{color:var(--ink);font-weight:750}
 .tag{font-size:11px;font-weight:650;line-height:1.5;padding:0 7px;color:var(--cyan);border-radius:3px;background:#00e5e91a}
 .needs{display:inline-flex;align-items:center;gap:7px;margin-left:14px;white-space:nowrap;vertical-align:-3px;color:#ffac4d;font-weight:650}
@@ -43,7 +64,7 @@ h1 span{color:var(--cyan)}
 .readout-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px;min-height:28px}
 #floor-job{font-size:20px;font-weight:750;letter-spacing:-.03em;line-height:1.3}
 #floor-when{color:var(--muted);font-size:13px}
-#readout-lines{list-style:none;padding:0;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:0 28px;font-size:13px;line-height:1.35;min-height:104px;align-content:start}
+#readout-lines{list-style:none;padding:0;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:0 28px;font-size:13px;line-height:1.35;min-height:52px;align-content:start}
 #readout-lines li{position:relative;display:flex;align-items:center;gap:9px;min-height:26px;min-width:0;clip-path:inset(0 0 0 100%)}
 #readout-lines li.on{clip-path:inset(0 0 0 0);transition:clip-path .42s var(--out)}
 /* The line is written from the visor side, behind a bright edge. */
@@ -66,9 +87,23 @@ h1 span{color:var(--cyan)}
 #now-tab span{position:absolute;top:0;left:0;translate:-50% 0;background:var(--ink);color:#050607;font:500 11px/18px var(--mono);padding:0 9px;white-space:nowrap;clip-path:polygon(0 0,100% 0,calc(100% - 5px) 100%,5px 100%)}
 #stations{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:var(--cells);background:#080b0d;box-shadow:0 0 0 100vmax #080b0d;clip-path:inset(0 -100vmax)}
 #today-label,.station-btn{display:grid;align-content:center;gap:3px;min-width:0;font-size:13px;line-height:1.3}
+#today-label{align-content:start;padding-top:11px}
+#today-label small{font-size:11.5px;color:#6f7a82;margin-top:13px}
+.station-cell{display:flex;flex-direction:column;min-width:0;border-left:1px solid var(--line)}
 #today-label strong{font-size:14px;font-weight:750}
 #today-label span{color:var(--muted)}
-.station-btn{position:relative;padding:0 14px;border-left:1px solid var(--line)}
+.station-btn{position:relative;padding:11px 14px 8px}
+/* Seven days per station, oldest first. Each mark opens that day's report. */
+.week{display:flex;gap:3px;padding:0 14px 12px;height:28px}
+.day{position:relative;flex:1;max-width:30px;height:16px;border-radius:2px;padding:0}
+.day:before{content:"";position:absolute;inset:5px 0;border-radius:2px;background:var(--status,#2b3338);transition:inset .2s var(--out)}
+button.day:hover:before,button.day:focus-visible:before{inset:1px 0}
+.day.passed{--status:var(--green)}
+.day.reported{--status:#7f8b93}
+.day.late:after{content:"";position:absolute;right:0;top:0;width:5px;height:5px;border-radius:50%;background:#ffac4d}
+.day.missed:before{background:repeating-linear-gradient(-45deg,#ff705f 0 2px,#ff705f44 2px 4px)}
+.day.upcoming:before,.day.due:before{background:none;box-shadow:inset 0 0 0 1px #3a444b}
+.day.untracked:before{background:#1a2025}
 .station-btn strong{font-size:13.5px;font-weight:650;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .station-state{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12.5px;white-space:nowrap}
 .station-state time{font:500 12px var(--mono)}
@@ -127,15 +162,16 @@ h1 span{color:var(--cyan)}
 @keyframes power{0%{opacity:.12}30%{opacity:.8}44%{opacity:.2}70%{opacity:1}}
 
 @media(min-width:2000px){
-  .photo{right:calc((100vw - 2000px) / 2);mask:linear-gradient(90deg,transparent 0,#000 34%,#000 80%,transparent),linear-gradient(#000 66%,transparent 84%);mask-composite:intersect}
+  .photo{right:calc((100vw - 2000px) / 2);mask:linear-gradient(90deg,transparent 0,#000 34%,#000 80%,transparent),linear-gradient(#000 74%,transparent 92%);mask-composite:intersect}
 }
 @media(max-width:1240px){
-  .photo{height:calc(var(--upper) * 1.17);right:-11vw}
+  .photo{height:var(--upper);right:-14vw}
   .brief-screen{width:min(600px,50vw)}
-  #shift-line{max-width:50vw}
 }
 @media(max-width:1020px){
-  .stage{--cells:80px}
+  .stage{--cells:104px}
+  #agent-card{width:min(600px,54vw)}
+  .week{padding-inline:9px}
   .station-state{flex-wrap:wrap;gap:0 8px}
   .station-state time{flex-basis:100%}
   #readout-lines{grid-template-columns:1fr 1fr;gap:0 18px;font-size:12.5px}
@@ -144,7 +180,11 @@ h1 span{color:var(--cyan)}
 }
 @media(max-width:780px){
   /* Photograph, then the floor, then the report, so a long report never pushes the floor away. */
-  .stage{--upper:0px;--cells:60px;display:flex;flex-direction:column}
+  .stage{--upper:0px;--cells:86px;display:flex;flex-direction:column}
+  #agent-card{width:auto}
+  #card-body{border-top-color:#ffffff2e;text-shadow:0 0 8px #000}
+  .card-stats{gap:8px 18px}
+  .card-stats b{font-size:19px}
   .photo{height:230px;right:-34vw}
   .stage:after{display:none}
   .needs{display:flex;margin:2px 0 0}
@@ -152,7 +192,7 @@ h1 span{color:var(--cyan)}
   .photo:after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,#020304)}
   #beam{display:none}
   .stage-top{display:contents}
-  .masthead{order:1;width:100%;padding:20px var(--gutter) 16px;min-height:186px;display:flex;flex-direction:column;justify-content:space-between}
+  .masthead{order:1;width:100%;padding:20px var(--gutter) 16px;min-height:186px;display:flex;flex-direction:column;justify-content:space-between;gap:56px}
   h1{font-size:27px}
   #shift-line{max-width:none;font-size:13.5px;text-shadow:0 0 8px #000,0 0 14px #000}
   .floor{order:2}

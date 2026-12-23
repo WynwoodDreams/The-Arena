@@ -136,7 +136,7 @@
     el('total').textContent = plotted.length ? number(total) : 'None yet';
     el('stamp').textContent = snapshotMode ?
       (preview ? 'Snapshot preview · Unsaved' : saved ? 'Received ' + date(received) + ' ET' : 'Awaiting Hermes snapshot') :
-      (reports.length ? 'Hermes reports · Latest ' + date(reports[0].created_at) + ' ET' : 'Arena reports');
+      (reports.length ? 'Knox’s reports, latest ' + date(reports[0].created_at) + ' ET' : 'Arena reports');
     el('settings').textContent = '';
     if (snapshotMode && snapshot) {
       const rules = Object.entries(snapshot.settings).map(([k,v]) => k + ' = ' + v);
@@ -147,7 +147,7 @@
     if (!plotted.length || !total) {
       el('readout').textContent = snapshotMode ?
         (snapshot ? 'No tokens in this selection.' : 'Import a Hermes snapshot to see input and output by model.') :
-        'No positive token counts in the loaded Hermes reports. Import a snapshot to see session totals.';
+        'No positive token counts in Knox’s loaded reports. Import a snapshot to see session totals.';
       return;
     }
     if (!plotted.some(row => row.name === selected)) selected = plotted[0].name;
