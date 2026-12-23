@@ -7,43 +7,59 @@
   const KEY = 'arena-access-key';
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canSpeak = 'speechSynthesis' in window;
+  const phone = matchMedia('(max-width:780px)');
+  const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#${name}"></use></svg>`;
+  const starters = ['Summarize today', 'What needs my attention?', 'Any issues with your work?'];
   const transcript = [];
-  let reports = [], seen = null, busy = false, speaking = localStorage.getItem('knox-voice') !== 'off';
-  let panel, log, form, input, send, mic, voice, open;
+  let reports = [], seen = null, newest = '', busy = false, greeted = false, unread = 0, rec = null, speaking = true;
+  try { speaking = localStorage.getItem('knox-voice') !== 'off'; } catch {}
+  let panel, log, input, send, mic, voice, asks, openers;
 
   function build() {
     panel = $('talk');
     panel.innerHTML = `
-      <header class="talk-head"><div><strong>Knox</strong><span>Pilot. Answers from loaded reports.</span></div>
-        <div class="talk-tools">
-          <button type="button" class="icon-btn" id="talk-voice" aria-pressed="${speaking}" aria-label="Read replies aloud"${canSpeak ? '' : ' hidden'}></button>
-          <button type="button" class="icon-btn" id="talk-close" aria-label="Close">&times;</button>
-        </div></header>
+      <header class="talk-head"><i class="talk-face" aria-hidden="true"></i><div><strong>Knox</strong><span id="talk-state">Answers from loaded reports</span></div>
+        <button type="button" id="talk-voice"></button>
+        <button type="button" id="talk-close" aria-label="Close chat">${icon('x')}</button></header>
       <ol class="talk-log" id="talk-log" aria-live="polite"></ol>
+      <div class="talk-asks" id="talk-asks">${starters.map(t => `<button type="button">${t}</button>`).join('')}</div>
       <form class="talk-form" id="talk-form">
-        <label class="sr-only" for="talk-input">Message Knox</label>
-        <input id="talk-input" maxlength="600" autocomplete="off" placeholder="Ask Knox about a report">
-        <button type="button" class="icon-btn" id="talk-mic" aria-label="Speak to Knox"${SpeechRec ? '' : ' hidden'}></button>
-        <button type="submit" class="angle primary" id="talk-send"><span>Send</span></button>
+        <button type="button" id="talk-mic" aria-pressed="false" aria-label="Speak to Knox"${SpeechRec ? '' : ' hidden'}>${icon('mic')}</button>
+        <input id="talk-input" aria-label="Message Knox" maxlength="600" autocomplete="off" enterkeyhint="send" placeholder="Message Knox">
+        <button type="submit" id="talk-send" aria-label="Send">${icon('arrow-up')}</button>
       </form>`;
-    log = $('talk-log'); form = $('talk-form'); input = $('talk-input'); send = $('talk-send'); mic = $('talk-mic'); voice = $('talk-voice'); open = $('talk-open');
-    voice.textContent = speaking ? 'Voice on' : 'Voice off';
-    mic.textContent = 'Speak';
-    voice.onclick = () => { speaking = !speaking; voice.setAttribute('aria-pressed', speaking); voice.textContent = speaking ? 'Voice on' : 'Voice off'; localStorage.setItem('knox-voice', speaking ? 'on' : 'off'); if (!speaking) stop(); };
+    log = $('talk-log'); input = $('talk-input'); send = $('talk-send'); mic = $('talk-mic'); voice = $('talk-voice'); asks = $('talk-asks');
+    openers = [$('talk-open'), $('talk-fab')];
+    voice.onclick = () => { speaking = !speaking; try { localStorage.setItem('knox-voice', speaking ? 'on' : 'off'); } catch {} drawVoice(); if (speaking) prime(); else stop(); };
+    drawVoice();
     $('talk-close').onclick = () => toggle(false);
-    open.onclick = () => toggle(!panel.classList.contains('open'));
-    form.onsubmit = e => { e.preventDefault(); ask(input.value); };
-    if (SpeechRec) mic.onclick = listen;
-    addEventListener('keydown', e => { if (e.key === 'Escape' && panel.classList.contains('open')) toggle(false); });
-    say('knox', reports.length ? `${reports.length} reports are loaded. Ask me about any of them.` : 'Unlock the Arena and I can talk about today\u2019s reports.');
+    openers.forEach(b => { b.onclick = () => toggle(panel.hidden); });
+    asks.onclick = e => { const b = e.target.closest('button'); if (b) { prime(); ask(b.textContent); } };
+    $('talk-form').onsubmit = e => { e.preventDefault(); prime(); ask(input.value); };
+    mic.onclick = listen;
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
+    // The sheet follows the part of the screen the keyboard leaves free.
+    const fit = () => { const v = window.visualViewport; panel.style.setProperty('--vh', v.height + 'px'); panel.style.setProperty('--top', v.offsetTop + 'px'); log.scrollTop = log.scrollHeight; };
+    if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); fit(); }
   }
 
+  function drawVoice() { voice.textContent = speaking ? 'Voice on' : 'Voice off'; voice.setAttribute('aria-pressed', speaking); }
+  function state(text) { $('talk-state').textContent = text || 'Answers from loaded reports'; }
+
   function toggle(on) {
-    panel.classList.toggle('open', on);
     panel.hidden = !on;
-    open.setAttribute('aria-expanded', on);
-    if (on) input.focus();
+    document.documentElement.classList.toggle('talking', on);
+    openers.forEach(b => b.setAttribute('aria-expanded', on));
+    if (!on) { rec?.abort(); stop(); openers.find(b => b.offsetParent || getComputedStyle(b).position === 'fixed' && b.offsetWidth)?.focus(); return; }
+    unread = 0; badge();
+    prime();
+    if (!greeted) { greeted = true; add('knox', reports.length ? 'What do you want to know about my reports?' : 'Unlock the Arena first, then I can talk about my reports.'); }
+    log.scrollTop = log.scrollHeight;
+    // On a phone, focusing the field would cover half the chat with the keyboard before it is needed.
+    if (!phone.matches) input.focus(); else $('talk-close').focus({ preventScroll: true });
   }
+
+  function badge() { $('talk-fab').dataset.unread = unread || ''; $('talk-fab').setAttribute('aria-label', unread ? `Talk to Knox, ${unread} new` : 'Talk to Knox'); }
 
   function add(who, text) {
     const li = document.createElement('li');
@@ -57,21 +73,28 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  function say(who, text, aloud = who === 'knox') {
-    add(who, text);
-    if (who === 'knox') transcript.push({ role: 'knox', text });
-    if (aloud && speaking) speak(text);
-  }
-
   // Knox's own voice comes from the server. If that is not set up or fails, the browser's voice reads it instead.
-  let audio = null, url = null;
+  // Phones only allow sound that a tap started, so one player is unlocked on the first tap and used for every reply.
+  const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  const player = new Audio();
+  let primed = false, url = null, turn = 0;
+  function prime() {
+    if (primed || !speaking) return;
+    primed = true;
+    player.src = SILENCE;
+    player.play().catch(() => {});
+    if (canSpeak) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  }
   function stop() {
-    if (audio) { audio.pause(); audio = null; }
+    turn++;
+    player.pause();
     if (url) { URL.revokeObjectURL(url); url = null; }
     if (canSpeak) speechSynthesis.cancel();
   }
   async function speak(text) {
+    if (!speaking) return;
     stop();
+    const mine = turn;
     try {
       const res = await fetch('/api/knox/speak', {
         method: 'POST',
@@ -79,13 +102,13 @@
         body: JSON.stringify({ text })
       });
       if (!res.ok) throw new Error('voice ' + res.status);
-      url = URL.createObjectURL(await res.blob());
-      audio = new Audio(url);
-      audio.onended = stop;
-      await audio.play();
+      const blob = await res.blob();
+      if (mine !== turn) return;
+      player.src = url = URL.createObjectURL(blob);
+      await player.play();
     } catch {
-      stop();
-      if (canSpeak) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'en-US', rate: 1.02 }));
+      // Muted, closed or replaced while it loaded: stay quiet.
+      if (mine === turn && canSpeak) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'en-US', rate: 1.02 }));
     }
   }
 
@@ -94,43 +117,49 @@
   async function ask(text) {
     const message = String(text || '').trim();
     if (!message || busy) return;
-    if (!key()) return say('knox', 'Unlock the Arena with your access key first.', false);
-    busy = true; send.disabled = true; input.value = '';
-    say('you', message, false);
-    transcript.push({ role: 'you', text: message });
-    const history = transcript.slice(-7, -1);
-    say('knox', '…', false);
-    const pending = log.lastElementChild;
+    if (!key() || !reports.length) return add('knox', 'Unlock the Arena first, then I can talk about my reports.');
+    busy = true; send.disabled = true; input.value = ''; asks.hidden = true;
+    stop();
+    add('you', message);
+    const history = transcript.slice(-6);
+    state('Reading the reports');
     try {
       const res = await fetch('/api/knox/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-arena-key': key() },
-        body: JSON.stringify({ message, history, reports: reports.slice(0, 60) })
+        body: JSON.stringify({ message, history, reports })
       });
       const data = await res.json().catch(() => ({}));
-      pending.remove();
-      if (!res.ok || !data.success) {
-        if (transcript.at(-1)?.role === 'you') transcript.pop();
-        return say('knox', data.message || 'Knox could not answer just now.', false);
-      }
-      say('knox', data.reply);
+      if (!key()) return; // Locked while he was answering.
+      if (!res.ok || !data.success) { input.value = message; return add('knox', data.message || 'I could not answer just now. Try again in a moment.'); }
+      transcript.push({ role: 'you', text: message }, { role: 'knox', text: data.reply });
+      add('knox', data.reply);
+      if (!panel.hidden) speak(data.reply);
     } catch {
-      pending.remove();
-      transcript.pop();
-      say('knox', 'No connection to Knox. Your message was not sent.', false);
+      input.value = message;
+      add('knox', 'No connection. Your message was not sent.');
     } finally {
-      busy = false; send.disabled = false;
+      busy = false; send.disabled = false; state();
     }
   }
 
+  // Tap to talk, tap again to stop. The words appear as they are heard and are sent when you pause.
   function listen() {
-    const rec = new SpeechRec();
-    rec.lang = 'en-US'; rec.interimResults = false; rec.maxAlternatives = 1;
-    mic.setAttribute('aria-pressed', 'true');
-    rec.onresult = e => { const text = e.results[0][0].transcript; input.value = text; ask(text); };
-    rec.onerror = () => say('knox', 'I did not hear that. Try again, or type it.', false);
-    rec.onend = () => mic.setAttribute('aria-pressed', 'false');
-    rec.start();
+    if (rec) return rec.stop();
+    prime(); stop();
+    const r = rec = new SpeechRec();
+    let heard = '', problem = '';
+    r.lang = 'en-US'; r.interimResults = true;
+    r.onresult = e => { heard = [...e.results].map(x => x[0].transcript).join(''); input.value = heard; };
+    r.onerror = e => { problem = e.error; };
+    r.onend = () => {
+      rec = null; mic.setAttribute('aria-pressed', 'false'); state();
+      if (problem === 'aborted') return;
+      if (heard.trim()) return ask(heard);
+      add('knox', /not-allowed|service/.test(problem) ? 'The microphone is blocked. Allow it for this site in your browser settings, or type instead.' : 'I did not hear anything. Tap the mic and try again, or type it.');
+    };
+    mic.setAttribute('aria-pressed', 'true'); state('Listening');
+    try { r.start(); } catch { r.onend(); }
   }
 
   function describe(row) {
@@ -138,18 +167,27 @@
     return { at: when, check: row.status, summary: P.headline(row), detail: P.splitItems(row.task).join('; ') };
   }
 
+  const extras = new Set([...P.watches.map(w => w.title), ...P.writings]);
   // Called by the dashboard whenever its reports change.
   function sync(rows, loaded) {
-    if (!loaded || !P) return;
-    const hermes = rows.filter(r => P.isHermes(r) && P.jobId(r) !== 'other');
-    reports = hermes.slice(0, 60).map(describe);
-    const ids = new Set(hermes.map(r => r.id));
-    if (seen === null) { seen = ids; return; }
-    for (const row of hermes) if (!seen.has(row.id)) {
-      const d = describe(row);
-      say('knox', `New report: ${d.check}, ${d.at}. ${d.summary}.`);
+    if (!loaded) {
+      // Locked: nothing from the reports stays on screen.
+      if (seen) { log.replaceChildren(); transcript.length = 0; asks.hidden = false; greeted = false; unread = 0; badge(); toggle(false); }
+      reports = []; seen = null; newest = '';
+      return;
     }
-    seen = ids;
+    const mine = rows.filter(r => P.isHermes(r) && (P.jobId(r) !== 'other' || extras.has(r.status)));
+    reports = mine.slice(0, 60).map(describe);
+    // Older history loaded on request is not news.
+    const fresh = seen ? mine.filter(r => !seen.has(r.id) && r.created_at > newest) : [];
+    seen = new Set(mine.map(r => r.id));
+    newest = mine[0]?.created_at || newest;
+    if (!fresh.length) return;
+    const text = fresh.reverse().map(describe).map(d => `New report: ${d.check}. ${d.summary}.`).join(' ');
+    add('knox', text);
+    transcript.push({ role: 'knox', text });
+    if (panel.hidden) { unread += fresh.length; badge(); }
+    if (primed) speak(text);
   }
 
   window.KnoxChat = { sync };
