@@ -139,3 +139,15 @@ test("extra checks raise findings from their latest report only and stay out of 
   const later = P.dashboard(rows, P.eastern("2026-12-24T19:00:00Z"), {}).alerts.filter(a => a.section === "other" && a.kind === "missing");
   assert.equal(later.length, 2, "a check that stops reporting is flagged");
 });
+
+test("written pieces are never mistaken for a scheduled job or mined for findings", () => {
+  const row = (id, status, task) => ({ id, agent: "Hermes", status, task, created_at: "2026-12-23T13:0" + id + ":00Z" });
+  const rows = [
+    row(3, "Morning brief", "Infrastructure failed twice and the website is down, a proposal needs approval."),
+    row(2, "Build in public", "Could not write this: the model run failed."),
+    row(1, "Weekly story", "Bookings fell this week. No errors in the data.")
+  ];
+  assert.deepEqual(rows.map(P.jobId), ["other", "other", "other"]);
+  const found = P.dashboard(rows, P.eastern("2026-12-23T19:00:00Z"), {}).alerts.filter(a => a.section === "other");
+  assert.deepEqual(found.map(a => [a.kind, a.text]), [["failed", "Build in public: Could not write this: the model run failed."]]);
+});
