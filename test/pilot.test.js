@@ -121,3 +121,21 @@ test("findings that repeat one message across projects are grouped, others stay 
   ]);
   assert.deepEqual(P.grouped([{ kind:"missing", text:"No result for the latest scheduled run.", section:"web" }])[0].names,[]);
 });
+
+test("extra checks raise findings from their latest report only and stay out of the Run Record", () => {
+  const row = (id, status, task, created_at) => ({ id, agent: "Hermes", status, task, created_at });
+  const rows = [
+    row(3, "Build status", "EM Riders: Static checks failed on 2026-12-10 | Grants MIA: builds passing", "2026-12-23T18:01:00Z"),
+    row(2, "Grant deadlines", "Website Improvement Grant: warning, closes in 5 days", "2026-12-23T13:01:00Z"),
+    row(1, "Build status", "Grants MIA: Sweep failed on 2026-12-20", "2026-12-22T18:01:00Z")
+  ];
+  assert.deepEqual(rows.map(P.jobId), ["other", "other", "other"]);
+  const now = P.eastern("2026-12-23T19:00:00Z");
+  const found = P.dashboard(rows, now, {}).alerts.filter(a => a.section === "other");
+  assert.deepEqual(found.map(a => [a.kind, a.text]), [
+    ["failed", "EM Riders: Static checks failed on 2026-12-10"],
+    ["review", "Website Improvement Grant: warning, closes in 5 days"]
+  ]);
+  const later = P.dashboard(rows, P.eastern("2026-12-24T19:00:00Z"), {}).alerts.filter(a => a.section === "other" && a.kind === "missing");
+  assert.equal(later.length, 2, "a check that stops reporting is flagged");
+});
