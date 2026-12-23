@@ -38,40 +38,45 @@
     </div>
   </header>
   <div class="stage" id="workspace" role="region" aria-label="Knox at work">
-    <div class="wrap command">
     <div class="photo" id="photo" aria-hidden="true">
       <img src="/assets/hermes.webp" alt="" width="1824" height="608">
       <i class="lights"></i><i class="lights"></i><i class="lights"></i>
       <svg id="visor" viewBox="0 0 1824 608">
         <defs>
           <filter id="visor-glow" x="-60%" y="-160%" width="220%" height="420%"><feGaussianBlur stdDeviation="13"/></filter>
+          <filter id="beam-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="7"/></filter>
         </defs>
         <g id="slash"><path d="M997 274Q1066 248 1160 217Q1082 254 1003 284Z" fill="#00e5e9" filter="url(#visor-glow)"/><path d="M998 275Q1066 249 1160 218Q1080 252 1002 282Z" fill="#c9fdff"/></g>
       </svg>
     </div>
-      <div class="masthead"><h1>The Arena<span>.</span></h1><p id="shift-line"></p></div>
-      <div class="command-body">
-        <div id="card-body"></div>
+    <div class="wrap stage-top">
+      <div class="masthead">
+        <h1>The Arena<span>.</span></h1>
+        <div id="agent-card">
+          <p id="shift-line"></p>
+          <div id="card-body"></div>
+        </div>
+      </div>
+      <div class="brief-screen">
+        <div id="notice" role="status" hidden></div>
         <div id="access" hidden>
           <strong>Unlock Knox’s reports</strong>
+          <p>Enter your Arena access key to see today’s results and review proposals.</p>
           <form id="keyform">
             <label class="field"><i data-icon="key-round"></i><input type="password" required id="key" aria-label="Arena access key" placeholder="Arena access key" autocomplete="current-password" name="arena-key"></label>
             <button class="angle primary" type="submit"><span>Unlock<i data-icon="arrow-right"></i></span></button>
           </form>
         </div>
       </div>
-      <p id="miami">Miami <time id="clock"></time></p>
     </div>
-    <div class="wrap" id="notice" role="status" hidden></div>
     <div class="floor">
-      <div id="floor-scroll" tabindex="0" aria-label="The office floor. Select a station to replay its latest report.">
+      <div class="wrap" id="floor-scroll" tabindex="0" aria-label="Knox’s day, 6 AM to 6 PM. Select a station to replay its latest report, or a mark to open that day’s.">
         <div class="floor-stage">
           <div id="floor-art" aria-hidden="true"></div>
+          <div id="now-tab" aria-label="Current time in Miami"><span>Miami <time id="clock"></time></span></div>
           <div id="stations"></div>
         </div>
       </div>
-      <div class="wrap floor-key"><p id="roster"></p>
-        <p class="track-key"><span class="clear">Report in, or a route being walked</span><span class="amber">Next, or needs attention</span><span>Not due yet</span></p></div>
     </div>
   </div>
   <noscript>Enable JavaScript to view the Arena.</noscript>
