@@ -25,27 +25,41 @@
   const dock = document.createElement('div');
   dock.id = 'today-label';
   $('stations').append(dock);
-  const weeks = [];
+  const weeks = [], nodes = [], names = [];
   const buttons = jobs.map((job,index) => {
-    const cell = document.createElement('div');
-    cell.className = 'station-cell';
-    const week = document.createElement('div');
-    week.className = 'week';
-    weeks.push(week);
+    const choose = () => { queue = []; play(index,results[job.id]); };
+    // On the floor each station is only named. Its result and its week live in the pipeline.
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'floor-btn';
+    name.textContent = job.title;
+    name.onclick = choose;
+    // Pointing at a station makes him look that way.
+    name.onpointerenter = () => { if (!act) glance = Math.sign(stand(index) - body.x); };
+    name.onpointerleave = () => { glance = 0; };
+    names.push(name);
+    $('stations').append(name);
+    const node = document.createElement('li');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'station-btn';
-    btn.innerHTML = `<strong>${job.title}</strong><span class="station-state"></span>`;
-    btn.onclick = () => { queue = []; play(index,results[job.id]); };
-    // Pointing at a station makes him look that way.
-    btn.onpointerenter = () => { if (!act) glance = Math.sign(stand(index) - body.x); };
-    btn.onpointerleave = () => { glance = 0; };
-    cell.append(btn,week);
-    $('stations').append(cell);
+    btn.innerHTML = `<strong>${job.title}</strong><span class="station-state"></span>${icon(job.icon)}`;
+    btn.onclick = choose;
+    const week = document.createElement('div');
+    week.className = 'week';
+    weeks.push(week);
+    const mark = document.createElement('i');
+    mark.className = 'node-mark';
+    const card = document.createElement('div');
+    card.className = 'node-card';
+    card.append(btn,week);
+    node.append(mark,card);
+    nodes.push(node);
+    $('rail').append(node);
     return btn;
   });
 
-  let results = {}, last = null, ready = false, act = null, focus = null, onRaw, queue = [], today = [];
+  let results = {}, last = null, ready = false, act = null, focus = null, onRaw, onShow, queue = [], today = [];
   let frame = 0, lastFrame = 0, glance = 0, clocked = false, idle = 0, beat = 0;
   let previewRequested = location.hash === '#preview-code';
   const body = { x:HOME, v:0, dir:1, face:1, phase:0, lean:0, leanV:0, head:0, headV:0, reach:0, squash:0, t:0, carrying:false };
@@ -87,9 +101,9 @@
   }
   const perSlot = lines => lines.flatMap(l => Array(l.n || 1).fill(l));
   function showLines(lines,done) {
-    const room = 4;
+    const room = 9;
     const shown = lines.length > room ? lines.slice(0,room-1) : lines;
-    $('readout-lines').innerHTML = shown.map(l => `<li class="${l.kind} ${l.name.length > 44 ? 'long' : ''} ${done ? 'on' : ''}" ${l.hint ? `title="${esc(l.hint)}"` : ''}>${icon(symbols[l.kind])}<b>${esc(l.name)}</b>${l.value ? `<span>${esc(l.value)}</span>` : ''}</li>`).join('') +
+    $('readout-lines').innerHTML = shown.map(l => `<li class="${l.kind} ${l.name.length > 44 ? 'long' : ''} ${done ? 'on' : ''}" >${icon(symbols[l.kind])}<b>${esc(l.name)}</b>${l.value ? `<span>${esc(l.value)}</span>` : ''}${l.hint ? `<small>${esc(l.hint)}</small>` : ''}</li>`).join('') +
       (lines.length > room ? `<li class="more ${done ? 'on' : ''}">${lines.length - shown.length} more in the report</li>` : '');
     return [...$('readout-lines').children];
   }
@@ -99,9 +113,12 @@
     slots.forEach((s,i) => { s.classList.remove('on','failed','missing','approval','review','passed','reported'); if (each[i]) s.classList.add(each[i].kind); });
     return slots.slice(0,each.length);
   }
-  function say(index,when) {
+  function say(index,when,row) {
     $('floor-job').textContent = index < 0 ? '' : jobs[index].title;
     $('floor-when').textContent = when;
+    const tokens = Number(row?.token_usage);
+    $('terminal-source').textContent = !row ? '' : `Reported as ${row.agent}` + (row.model ? `, model ${row.model}` : '') + (tokens > 0 ? `, ${tokens.toLocaleString('en-US')} tokens` : '');
+    onShow?.(row || null);
   }
   function setAction(name,label) { $('floor-play').innerHTML = icon(name) + label; }
 
@@ -192,14 +209,16 @@
     const r = view.getBoundingClientRect();
     return !document.hidden && !$('drawer').open && r.bottom > 60 && r.top < innerHeight;
   };
+  // A replay keeps writing to the terminal when the floor is scrolled away. The rounds wait.
+  const running = () => visible() || (act && !act.quiet && !document.hidden && !$('drawer').open);
   function start() {
-    if (frame || (reduced.matches && !act) || !visible()) return;
+    if (frame || (reduced.matches && !act) || !running()) return;
     lastFrame = 0;
     frame = requestAnimationFrame(step);
   }
   function step(now) {
     frame = 0;
-    if (!visible()) return;
+    if (!running()) return;
     const ms = lastFrame ? Math.min(50,now-lastFrame) : 16;
     lastFrame = now;
     body.t += ms;
@@ -253,7 +272,7 @@
   }
   // The finished page falls into the slot it belongs to: today's cell, or an older day in the record.
   function slotFor(row,index) {
-    const cell = [...document.querySelectorAll('#stations .day[data-row]')].find(el => el.dataset.row === row.id);
+    const cell = [...document.querySelectorAll('#rail .day[data-row]')].find(el => el.dataset.row === row.id);
     return cell || buttons[index];
   }
   function deliver(row,index,owner) {
@@ -285,7 +304,7 @@
     focus = row || null;
     glance = 0;
     const lines = row ? linesOf(row) : [{ kind:'reported', name:jobs[index].description, value:'' }];
-    say(index, row ? (automatic ? 'New report, ' : 'Replay, ') + clock(row) : 'Preview, animation only');
+    say(index, row ? (automatic ? 'New report, ' : 'Replay, ') + clock(row) : 'Preview, animation only',row);
     setAction('chevron-right','Skip');
     $('floor-day').hidden = true;
     $('floor-result').hidden = !row;
@@ -295,9 +314,11 @@
     act = { index, row, automatic, mode:'walk', x:stand(index), ms:0, shown:0, cuts, items:showLines(lines,false), slots:row ? fillSlots(index,lines) : [] };
     if (automatic) buttons[index].classList.add('pending');
     if (reduced.matches) { body.x = act.x; finish(); return; }
+    // Nobody is watching him walk, so he starts at the station.
+    if (!visible()) { body.x = act.x; body.v = 0; }
     start();
   }
-  function mark(index) { buttons.forEach((b,i) => b.classList.toggle('selected',i === index)); }
+  function mark(index) { [buttons,names,nodes].forEach(set => set.forEach((b,i) => b.classList.toggle('selected',i === index))); }
   function clearWork() {
     act = null;
     body.carrying = false;
@@ -321,13 +342,13 @@
     const index = indexOf(row);
     focus = index >= 0 ? row : null;
     if (focus) {
-      say(index,(replayed && focus !== last ? 'Replayed, ' : 'Latest, ') + clock(focus));
+      say(index,(replayed && focus !== last ? 'Replayed, ' : 'Latest, ') + clock(focus),focus);
       const lines = linesOf(focus);
       showLines(lines,true);
       fillSlots(index,lines).forEach(s => s.classList.add('on'));
     } else {
       say(-1,'');
-      $('readout-lines').innerHTML = ready ? '<li class="on long reported"><b>No reports yet. The first one appears here when it arrives.</b></li>' : '';
+      $('readout-lines').innerHTML = `<li class="on long reported"><b>${ready ? 'No reports yet. The first one appears here when it arrives.' : $('access').hidden ? 'Reading Knox’s reports.' : 'Locked. Knox’s reports print here once you unlock the Arena.'}</b></li>`;
     }
     mark(index);
     setAction(focus ? 'refresh-cw' : 'eye',focus ? 'Replay' : 'Preview the floor');
@@ -388,8 +409,8 @@
     $('photo').style.translate = `${(.5-e.clientX/innerWidth)*14}px ${(.5-e.clientY/innerHeight)*6}px`;
   });
 
-  function update(rows,unlocked,openRow) {
-    onRaw = openRow;
+  function update(rows,unlocked,openRow,shown) {
+    onRaw = openRow; onShow = shown;
     results = Object.fromEntries(jobs.map(job => [job.id,rows.find(r => P.jobId(r) === job.id)]));
     buttons.forEach((b,i) => {
       b.title = (results[jobs[i].id] ? 'Replay ' : 'Preview ') + jobs[i].title.toLowerCase();
@@ -426,9 +447,9 @@
     }
   }
   addEventListener('hashchange',() => { if (location.hash === '#preview-code') previewCode(); });
-  window.HermesFloor = { update, shift, setClock, buttons, weeks, dock,
+  window.HermesFloor = { update, shift, setClock, buttons, weeks, nodes, dock,
     offerPreview() { if (previewRequested) previewCode(); },
-    replay(row) { queue = []; play(indexOf(row),row); view.scrollIntoView({block:'center'}); }
+    replay(row) { queue = []; view.scrollIntoView({block:'center',behavior:'instant'}); play(indexOf(row),row); }
   };
   rest();
 })();

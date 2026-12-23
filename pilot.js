@@ -246,7 +246,38 @@
       ...writings.map(t => ({ kind: 'writing', title: t, icon: 'file-text', when: t === 'Morning brief' ? 'Daily' : 'Weekly', about: 'Written by his model from facts gathered in code.', ...of(t, r => r.status === t) }))
     ];
   }
-  const api = { jobs, watches, writings, agents, agentName, tally, zone, eastern, offsetDay, atHour, nextRun, overdue, isHermes, jobId, severity, reportSections, splitItems, details, issues, result, dashboard, runLog, grouped };
+  const itemsOf = row => {
+    const groups = details(row);
+    return groups.flatMap(g => g.items.map(text => groups.length > 1 ? g.title + ': ' + text : text));
+  };
+  // Line by line, how one report differs from the run before it. Lines keep the newer report's order,
+  // and a line that was replaced sits directly above its replacement when both name the same thing.
+  function compare(before, after) {
+    const old = itemsOf(before), fresh = itemsOf(after);
+    const name = text => text.replace(/\b[a-f0-9]{7,40}\b/g,'').match(/^(.{1,60}?):\s|^([A-Za-z]+)/)?.slice(1).find(Boolean) || text;
+    const gone = old.filter(t => !fresh.includes(t));
+    const lines = [];
+    for (const text of fresh) {
+      if (old.includes(text)) { lines.push({ sign: ' ', text }); continue; }
+      const i = gone.findIndex(t => name(t) === name(text));
+      if (i >= 0) lines.push({ sign: '-', text: gone.splice(i,1)[0] });
+      lines.push({ sign: '+', text });
+    }
+    return [...lines, ...gone.map(text => ({ sign: '-', text }))];
+  }
+  // One short phrase that says what a run found.
+  function headline(row) {
+    const id = jobId(row), items = itemsOf(row);
+    if (id === 'web') {
+      const up = items.filter(t => /\bHTTP 2\d\d\b/i.test(t)).length;
+      return `${up} of ${items.length} sites up`;
+    }
+    const flags = issues(row);
+    if (flags.length) return flags[0].text;
+    if (id === 'daily') return details(row).filter(g => g.id !== 'notes').length + ' sections';
+    return (items.find(t => /\bpassed\b/i.test(t)) || items[0] || row.status).split(/\.\s/)[0];
+  }
+  const api = { jobs, watches, writings, agents, agentName, tally, compare, headline, zone, eastern, offsetDay, atHour, nextRun, overdue, isHermes, jobId, severity, reportSections, splitItems, details, issues, result, dashboard, runLog, grouped };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Pilot = api;
 })(globalThis);

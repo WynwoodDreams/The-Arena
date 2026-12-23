@@ -26,11 +26,13 @@
       <a class="brand" href="#overview"><img src="/assets/horizon.webp" alt="Miami Super Intelligence" width="150" height="45"></a>
       <nav id="nav" aria-label="Dashboard">
         <a href="#overview" aria-current="location">Overview</a>
+        <a href="#operations">Agent Operations</a>
         <a href="#reports">Reports</a>
         <a href="#meter">Meter</a>
       </nav>
       <div class="controls">
-        <button class="angle outline" id="infrastructure"><span><i data-icon="network"></i>Infrastructure</span></button>
+        <div id="sync"></div>
+        <button class="angle outline" id="infrastructure"><span><i data-icon="network"></i><b>Infrastructure</b></span></button>
         <button class="icon-btn mobile" aria-label="Toggle navigation" aria-controls="nav" aria-expanded="false" id="menu"><i data-icon="menu"></i></button>
       </div>
     </div>
@@ -41,11 +43,9 @@
       <i class="lights"></i><i class="lights"></i><i class="lights"></i>
       <svg id="visor" viewBox="0 0 1824 608">
         <defs>
-          <linearGradient id="beam-fade" gradientUnits="userSpaceOnUse" x1="1010" x2="60"><stop stop-color="#5ff6ff" stop-opacity=".62"/><stop offset=".3" stop-color="#00d9e6" stop-opacity=".2"/><stop offset="1" stop-color="#00d9e6" stop-opacity="0"/></linearGradient>
           <filter id="visor-glow" x="-60%" y="-160%" width="220%" height="420%"><feGaussianBlur stdDeviation="13"/></filter>
           <filter id="beam-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="7"/></filter>
         </defs>
-        <g id="beam" fill="url(#beam-fade)" filter="url(#beam-soft)"><path d="M1012 268L40 20V600L1000 280Z"/><path d="M1012 270L40 190V430L1002 278Z"/></g>
         <g id="slash"><path d="M997 274Q1066 248 1160 217Q1082 254 1003 284Z" fill="#00e5e9" filter="url(#visor-glow)"/><path d="M998 275Q1066 249 1160 218Q1080 252 1002 282Z" fill="#c9fdff"/></g>
       </svg>
     </div>
@@ -67,15 +67,6 @@
             <button class="angle primary" type="submit"><span>Unlock<i data-icon="arrow-right"></i></span></button>
           </form>
         </div>
-        <div id="readout">
-          <div class="readout-head" aria-live="polite"><strong id="floor-job"></strong><span id="floor-when"></span></div>
-          <ol id="readout-lines"></ol>
-          <div class="playback">
-            <button class="text-btn" id="floor-play" type="button"></button>
-            <button class="text-btn" id="floor-day" type="button" hidden><i data-icon="history"></i>Replay today</button>
-            <button class="text-btn" id="floor-result" type="button" hidden><i data-icon="file-text"></i>Open report</button>
-          </div>
-        </div>
       </div>
     </div>
     <div class="floor">
@@ -90,26 +81,50 @@
   </div>
   <noscript>Enable JavaScript to view the Arena.</noscript>
   <main class="wrap">
-    <div class="deck" id="reports">
-    <section id="attention" aria-labelledby="attention-title">
-      <div class="section-head">
-        <h2 id="attention-title">Needs Attention <span class="count" id="count" hidden></span></h2>
-        <div class="head-action" id="sync"></div>
+    <div class="console" id="reports">
+      <section class="window rail" aria-labelledby="rail-title">
+        <div class="window-bar"><h2 id="rail-title">Pipeline</h2><span id="rail-day"></span></div>
+        <ol id="rail"></ol>
+        <button id="telemetry" data-agent></button>
+      </section>
+      <div class="column middle">
+        <section class="window" id="readout" aria-labelledby="terminal-title">
+          <div class="window-bar" aria-live="polite"><h2 id="terminal-title">Terminal</h2><span id="floor-job"></span><span id="floor-when"></span></div>
+          <div class="terminal">
+            <p id="terminal-source"></p>
+            <ol id="readout-lines"></ol>
+          </div>
+          <div class="playback">
+            <button class="text-btn" id="floor-play" type="button"></button>
+            <button class="text-btn" id="floor-day" type="button" hidden><i data-icon="history"></i>Replay today</button>
+            <button class="text-btn" id="floor-result" type="button" hidden><i data-icon="file-text"></i>Open report</button>
+          </div>
+        </section>
+        <section class="window" id="changes" aria-labelledby="changes-title">
+          <div class="window-bar"><h2 id="changes-title">Changes</h2><span id="changes-between"></span><span id="changes-count"></span></div>
+          <div id="diff"></div>
+          <div class="playback" id="changes-links"></div>
+        </section>
       </div>
-      <div id="findings"></div>
-    </section>
-    <section id="activity" aria-labelledby="activity-title">
-      <div class="section-head">
-        <h2 id="activity-title">Activity Log</h2>
-        <div id="filters" hidden>
-          <label class="field"><i data-icon="search"></i><input type="search" id="search" aria-label="Search loaded activity" placeholder="Search activity"></label>
-          <select id="agent" hidden aria-label="Filter by agent"></select>
-          <select id="filter" aria-label="Filter by job"></select>
-        </div>
+      <div class="column side">
+        <section class="window" id="attention" aria-labelledby="attention-title">
+          <div class="window-bar"><h2 id="attention-title">Approval queue</h2><span class="count" id="count" hidden></span></div>
+          <div id="findings"></div>
+        </section>
+        <section class="window" id="activity" aria-labelledby="activity-title">
+          <div class="window-bar"><h2 id="activity-title">Session log</h2></div>
+          <div id="filters" hidden>
+            <label class="field"><i data-icon="search"></i><input type="search" id="search" aria-label="Search loaded activity" placeholder="Search activity"></label>
+            <select id="agent" hidden aria-label="Filter by agent"></select>
+            <select id="filter" aria-label="Filter by job"></select>
+            <div id="kinds" role="group" aria-label="Filter by result">
+              <button data-kind="" aria-pressed="true">All</button><button data-kind="passed" aria-pressed="false">Passed</button><button data-kind="reported" aria-pressed="false">Reported</button><button data-kind="problem" aria-pressed="false">Problems</button>
+            </div>
+          </div>
+          <div id="records"></div>
+          <div class="paging" id="paging"></div>
+        </section>
       </div>
-      <div id="records" class="panel"></div>
-      <div class="paging" id="paging"></div>
-    </section>
     </div>
     <section id="meter" aria-labelledby="meter-title">
       <div class="section-head">
@@ -149,6 +164,17 @@
           <p id="meter-message" role="status"></p>
         </div>
       </div>
+    </section>
+    <section id="operations" aria-labelledby="operations-title">
+      <div class="window" id="pending">
+        <div class="window-bar"><h2>Pending approvals</h2><span class="count" id="pending-count" hidden></span></div>
+        <div id="pending-list"></div>
+      </div>
+      <div class="section-head">
+        <h2 id="operations-title">Agent operations</h2>
+        <span class="synced" id="operations-range"></span>
+      </div>
+      <div id="timeline"></div>
     </section>
   </main>
   <footer class="wrap"><span class="mono"><i class="stripes"></i>MIAMI SUPER INTELLIGENCE</span><div><button id="lock" hidden><i data-icon="lock-keyhole"></i>Lock Arena</button><a href="#overview">Top <i data-icon="arrow-up"></i></a></div></footer>
