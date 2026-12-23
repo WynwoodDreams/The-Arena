@@ -25,8 +25,8 @@ h1,h2,h3,p,ul,ol,dl{margin:0}
 .wrap{margin:auto;width:min(100% - var(--gutter) * 2,1500px)}
 .mono{font:500 11px/1.4 var(--mono);letter-spacing:.06em;color:var(--muted);display:inline-flex;align-items:center;gap:8px}
 .stripes{display:inline-block;width:34px;height:13px;transform:skewX(-28deg);margin-inline:3px;background:linear-gradient(90deg,var(--cyan) 26%,transparent 26% 37%,#ff8b00 37% 63%,transparent 63% 74%,#ff270e 74%)}
-.bar,nav,.controls,.section-head,.head-action,.row-top,footer,footer>div,.log-lock,.empty-brief,form,.field,.paging,.dialog-head,.choices,#filters,.site-list>div,.workflow-list>div,.tool-links a{display:flex;align-items:center}
-.bar,.section-head,.row-top,footer,.empty-brief,.dialog-head{justify-content:space-between}
+.bar,nav,.controls,.section-head,.head-action,.row-top,footer,footer>div,.log-lock,form,.field,.paging,.dialog-head,.choices,#filters,.site-list>div,.workflow-list>div,.tool-links a{display:flex;align-items:center}
+.bar,.section-head,.row-top,footer,.dialog-head{justify-content:space-between}
 header{background:#030405f7;position:sticky;top:0;z-index:5;border-bottom:1px solid #ffffff14}
 .bar{height:var(--bar);gap:24px}
 .brand{display:block;line-height:0;flex:none}
@@ -70,32 +70,7 @@ input::placeholder{color:#929ba3}
 .failed,.missed{--status:#ff705f}.missing,.review{--status:#ffac4d}.approval{--status:#4be9eb}.passed{--status:var(--green)}.reported{--status:#c2cbd0}
 .state{color:var(--status);font-weight:650;font-size:12.5px;line-height:1.35}
 
-/* Run Record. Its columns continue the stations on the floor above. */
-.score{font-size:13.5px}
-.score b{color:var(--ink);font-weight:700}
-.score em{font-style:normal;color:#ffac4d}
-.run-table{width:100%;border-collapse:collapse;table-layout:fixed}
-.run-table th,.run-table td{padding:0;font-weight:500;text-align:left;border-top:1px solid var(--line)}
-.run-table thead th{border-top:0}
-.run-table thead button{display:flex;align-items:center;gap:9px;padding:6px 0 11px 14px;font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--soft)}
-.run-table thead .icon{color:var(--cyan)}
-.run-table tbody th{font-size:13px;color:var(--muted);white-space:nowrap}
-.run-table tbody th strong{display:inline-block;width:38px;color:var(--ink);font-weight:700}
-.run-table tbody th em{font:500 12px var(--mono);margin-left:14px;color:#6f7a82}
-.run-table tbody th em.short{color:#ffac4d}
-.run{display:flex;align-items:center;gap:9px;width:100%;height:41px;padding:0 14px;border-left:1px solid var(--line);font-size:13px;color:var(--soft)}
-.run .icon{color:var(--status);font-size:14px}
-.run span{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
-.run b{font-weight:550}
-.run small{font-size:12px;color:var(--muted)}
-.run.failed b,.run.missing b,.run.review b,.run.approval b{color:var(--status)}
-.run.late small{color:#ffac4d}
-.run.missed{color:#ffc2ba;background:repeating-linear-gradient(-45deg,#ff705f22 0 6px,#ff705f0a 6px 12px)}
-.run.untracked i{width:14px;height:1px;background:#3a444b}
-button.run:hover{background:#12181c;color:var(--ink)}
-.run-key{padding-top:13px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line)}
-
-/* What needs a person, beside what Hermes wrote up. */
+/* What needs a person, beside everything the agents did. */
 .deck{display:grid;gap:52px}
 .deck>section{min-width:0}
 .finding{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;width:100%;gap:4px 14px;padding:16px 0;border-top:1px solid var(--line)}
@@ -111,14 +86,7 @@ button.run:hover{background:#12181c;color:var(--ink)}
 .finding:hover .review-link{color:var(--cyan);translate:4px 0}
 .finding:hover{color:var(--ink)!important}
 .see-all{margin-top:6px}
-.empty-brief{padding:22px 24px;gap:18px}
-.empty-brief strong{font-size:16px;font-weight:700;letter-spacing:-.02em}
-.empty-brief p,.sub,.review-box p{font-size:13px;margin-top:4px;color:var(--muted);line-height:1.6}
-.empty-brief .when{display:flex;align-items:center;gap:8px;color:var(--cyan);font-size:13px;font-weight:600;white-space:nowrap}
-.report-date{padding:11px 22px;color:#b7c3c8;font-size:13px;border-bottom:1px solid var(--line)}
-.brief-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line)}
-article{min-width:0;background:var(--panel);padding:19px 22px}
-article:last-child:nth-child(odd){grid-column:1/-1}
+.sub,.review-box p{font-size:13px;margin-top:4px;color:var(--muted);line-height:1.6}
 h3{font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.35;display:flex;align-items:center;gap:10px}
 h3 .icon{color:var(--cyan);width:18px}
 .readings{list-style:none;padding:0;margin-top:12px;overflow-wrap:anywhere;font-size:13px;line-height:1.6;color:#ccd1d5}
@@ -128,11 +96,6 @@ h3 .icon{color:var(--cyan);width:18px}
 .pair strong{font-weight:550}
 .pair span{text-align:right;max-width:60%;flex-shrink:0;min-width:min(46px,40%)}
 .pair.reported span{color:var(--muted)}
-summary{color:var(--cyan);font-size:12.5px;margin-top:9px}
-.notes{border-top:1px solid var(--line);font-size:12.5px;line-height:1.7;color:#b3bec5;padding:13px 22px;overflow-wrap:anywhere}
-.notes:first-child{border:none}
-.notes strong{margin-right:8px;color:#e4e6e8}
-
 #filters{gap:10px}
 #filters .field,select{height:36px;font-size:12.5px}
 #filters .field{max-width:214px}
@@ -140,12 +103,13 @@ summary{color:var(--cyan);font-size:12.5px;margin-top:9px}
 .log-lock>button{margin-left:auto}
 #activity .panel{background:none;border-width:1px 0 0;border-radius:0}
 #activity .log-lock{padding-inline:0}
-.log-row{display:grid;width:100%;grid-template-columns:150px minmax(70px,8%) minmax(0,1fr) 140px 20px;padding:12px 0;gap:18px;align-items:center;border-bottom:1px solid var(--line)}
+.log-row{display:grid;width:100%;grid-template-columns:128px minmax(0,1fr) auto 16px;padding:12px 0;gap:18px;align-items:center;border-bottom:1px solid var(--line)}
 .log-row>.icon{color:#919ca3;justify-self:end}
 .log-title{display:grid;min-width:0;gap:2px}
 .log-title>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12.5px}
 .log-row .state{justify-self:start}
 .log-row:hover{background:linear-gradient(90deg,transparent,#12181c 8% 92%,transparent);color:var(--ink)!important}
+.log-row:has(.agent-name){grid-template-columns:128px 70px minmax(0,1fr) auto 16px}
 .agent-name{font-size:13px;color:var(--soft);overflow:hidden;text-overflow:ellipsis}
 .paging{justify-content:flex-end;gap:14px;margin-top:14px}
 .paging>span:first-child{margin-right:auto}
@@ -155,6 +119,13 @@ footer .stripes{width:25px;height:10px}
 footer>div{gap:25px}
 
 /* Report and infrastructure inspector */
+.task-list{margin-top:10px}
+.task-list button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+.task-list button>.icon{color:var(--cyan);font-size:16px}
+.task-list button>span:first-of-type{display:grid;gap:1px;margin-right:auto;min-width:0}
+.task-list small{color:var(--muted);font-size:12px}
+.task-list b{font:500 12px var(--mono);color:var(--muted)}
+.task-list .state{font-size:12px;min-width:104px}
 dialog{background:#0a0d10;color:var(--ink);padding:0 30px 40px;border:none;border-left:1px solid #2a3237;width:min(100%,580px);max-width:100%;height:100dvh;max-height:100dvh;margin:0 0 0 auto;overscroll-behavior:contain;overflow-wrap:anywhere}
 dialog::backdrop{background:#000a;backdrop-filter:blur(3px)}
 .dialog-head{position:sticky;top:0;background:#0a0d10;padding:22px 0;z-index:2;border-bottom:1px solid var(--line);margin-bottom:26px}
@@ -189,9 +160,6 @@ pre{font:500 13px/1.8 var(--mono);color:#cfdddd;white-space:pre-wrap;word-break:
   nav{gap:18px;font-size:13px}
   .brand img{width:118px}
   .angle.outline{padding-inline:14px;font-size:12px}
-  .run,.run-table thead button{padding-inline:9px;font-size:12px}
-  .run small{display:none}
-  .log-row{grid-template-columns:135px 70px minmax(0,1fr) 120px 15px;gap:12px}
 }
 @media(max-width:780px){
   :root{--gutter:5vw;--bar:58px}
@@ -211,31 +179,21 @@ pre{font:500 13px/1.8 var(--mono);color:#cfdddd;white-space:pre-wrap;word-break:
   .synced{display:none}
   .field input{font-size:16px}
   input::placeholder{font-size:13px}
-  .empty-brief{flex-direction:column;align-items:stretch;gap:14px}
-  .log-row{grid-template-columns:minmax(0,1fr) auto;gap:5px 15px}
-  .log-row time{grid-area:1/2;justify-self:end;font-size:11px}
-  .log-row .agent-name{grid-area:1/1;font-size:12px}
+  .log-row,.log-row:has(.agent-name){grid-template-columns:minmax(0,1fr) auto;gap:3px 15px}
+  .log-row time{grid-area:1/1;font-size:11px}
+  .log-row .state{grid-area:1/2;justify-self:end}
+  .log-row .agent-name{display:none}
   .log-title{grid-column:1/-1}
+  .log-row>.icon{display:none}
   #activity .section-head{flex-wrap:wrap}
   #filters{flex-wrap:wrap;width:100%}
   #filters .field{min-width:120px;flex:1;max-width:none}
   select{max-width:45%}
   footer{gap:22px;flex-wrap:wrap}
-  #schedule .section-head{flex-wrap:wrap;gap:4px 14px}
-  .run-table th:first-child{width:86px}
-  .run-table thead button{justify-content:center;width:100%;padding:6px 0 10px;font-size:17px}
-  .run-table thead button span,.run span{display:none}
-  .run-table tbody th{font-size:11.5px}
-  .run-table tbody th strong{width:32px;font-size:12.5px}
-  .run-table tbody th em{display:none}
-  .run{justify-content:center;padding:0;height:42px}
-  .run .icon{font-size:17px}
 }
 @media(max-width:560px){
   .bar{gap:10px}
   .controls{gap:10px}
-  .brief-grid{grid-template-columns:minmax(0,1fr)}
-  article{padding:17px}
   .finding{grid-template-columns:auto minmax(0,1fr)}
   .finding .review-link{grid-column:2}
   .paging{flex-wrap:wrap;gap:9px}

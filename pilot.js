@@ -19,9 +19,15 @@
   ];
   // Extra checks from hermes/miasi-watch.py. They raise findings but have no station or Run Record column.
   const watches = [
-    { title: 'Data freshness', hour: 7 },
-    { title: 'Grant deadlines', hour: 8 },
-    { title: 'Build status', hour: 13 }
+    { title: 'Data freshness', hour: 7, icon: 'database' },
+    { title: 'Grant deadlines', hour: 8, icon: 'calendar-days' },
+    { title: 'Build status', hour: 13, icon: 'git-branch' }
+  ];
+  // Who works the floor. Reports arrive under the name of the software that runs the agent, so each
+  // agent lists every name it reports as. A new agent is one more entry here.
+  const agents = [
+    { id: 'knox', name: 'Knox', role: 'Pilot', match: /\b(?:hermes|knox)\b/i,
+      about: 'Runs the scheduled checks, watches the data and writes the briefs. He reports after each run and never deploys or approves anything.' }
   ];
   // Text Hermes writes with its model (hermes/miasi-agent.py). Prose is never read for findings.
   const writings = ['Weekly story', 'Build in public', 'Morning brief'];
@@ -44,7 +50,8 @@
     const due = now.minutes >= job.hour * 60 + 15 ? now.day : offsetDay(now.day, -1);
     return !row || eastern(row.created_at).day < due;
   }
-  const isHermes = row => /\bhermes\b/i.test(row.agent);
+  const isHermes = row => agents[0].match.test(row.agent);
+  const agentName = row => agents.find(a => a.match.test(row.agent))?.name || row.agent;
   function jobId(row) {
     if (!isHermes(row) || isWatch(row)) return 'other';
     const status = String(row.status || '').replace(/[_-]/g,' ');
@@ -226,7 +233,20 @@
     }
     return out;
   }
-  const api = { jobs, zone, eastern, offsetDay, atHour, nextRun, overdue, isHermes, jobId, severity, reportSections, splitItems, details, issues, result, dashboard, runLog, grouped };
+  // Everything on the agent's schedule, with how many of the loaded reports belong to each task.
+  function tally(rows) {
+    const mine = rows.filter(isHermes);
+    const of = (title, test) => {
+      const hits = mine.filter(test);
+      return { runs: hits.length, last: hits[0] || null };
+    };
+    return [
+      ...jobs.map(j => ({ kind: 'check', id: j.id, title: j.title, icon: j.icon, when: 'Daily, ' + atHour(j.hour), about: j.description, ...of(j.title, r => jobId(r) === j.id) })),
+      ...watches.map(w => ({ kind: 'watch', title: w.title, icon: w.icon, when: 'Daily, ' + atHour(w.hour), about: 'Uses no AI model.', ...of(w.title, r => r.status === w.title) })),
+      ...writings.map(t => ({ kind: 'writing', title: t, icon: 'file-text', when: t === 'Morning brief' ? 'Daily' : 'Weekly', about: 'Written by his model from facts gathered in code.', ...of(t, r => r.status === t) }))
+    ];
+  }
+  const api = { jobs, watches, writings, agents, agentName, tally, zone, eastern, offsetDay, atHour, nextRun, overdue, isHermes, jobId, severity, reportSections, splitItems, details, issues, result, dashboard, runLog, grouped };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Pilot = api;
 })(globalThis);

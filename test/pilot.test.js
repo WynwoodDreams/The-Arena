@@ -151,3 +151,14 @@ test("written pieces are never mistaken for a scheduled job or mined for finding
   const found = P.dashboard(rows, P.eastern("2026-12-23T19:00:00Z"), {}).alerts.filter(a => a.section === "other");
   assert.deepEqual(found.map(a => [a.kind, a.text]), [["failed", "Build in public: Could not write this: the model run failed."]]);
 });
+
+test("the report card counts loaded runs per task and reads either agent name", () => {
+  const rows = [...data, record("Data freshness","Site: updated today",7), { ...record("Website check","Main: HTTP 200",9,"2026-12-13"), agent:"Knox" }];
+  const card = P.tally(rows);
+  assert.equal(card.length, P.jobs.length + P.watches.length + P.writings.length);
+  assert.equal(card.find(t => t.id === "web").runs, 2);
+  assert.equal(card.find(t => t.title === "Data freshness").runs, 1);
+  assert.equal(card.find(t => t.title === "Weekly story").last, null);
+  assert.equal(P.agentName({agent:"Hermes"}), "Knox");
+  assert.equal(P.agentName({agent:"Scout"}), "Scout");
+});
