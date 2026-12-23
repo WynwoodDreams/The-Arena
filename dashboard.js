@@ -24,6 +24,8 @@
   let rows = [], alerts = [], latest = {}, cursor = null, page = 0;
   let key = '', busy = false, loaded = false, lastSync = null, error = '', expanded = false;
   let now = P.eastern(new Date()), requestId = 0, showMore = false;
+  let kind = '', opened = new Set(), decided = null;
+  const repository = 'https://github.com/WynwoodDreams/The-Arena';
   const pageSize = 7;
   const knox = P.agents[0];
   const reportFor = row => esc(row.id);
@@ -41,29 +43,34 @@
   };
   const detailTitle = (name,subtitle) => `<h2 id="dialog-title">${esc(name)}</h2><p class="sub">${esc(subtitle)}</p>`;
   function drawAttention() {
-    $('count').hidden = !loaded;
-    $('count').textContent = alerts.length;
-    $('count').classList.toggle('clear', !alerts.length);
     $('access').hidden = loaded || !!key;
     $('workspace').classList.toggle('locked',!loaded && !key);
     $('keyform').querySelector('button').disabled = busy;
     $('notice').hidden = !error;
     $('notice').textContent = error;
     $('sync').innerHTML = loaded || key ? `<span class="synced">${lastSync ? 'Synced ' + time(lastSync) + ' ET' : ''}</span>
-      <button class="text-btn" data-refresh ${busy ? 'disabled' : ''}>${icon('refresh-cw')}${busy ? 'Syncing' : 'Refresh'}</button>
+      <button class="text-btn" data-refresh ${busy ? 'disabled' : ''}>${icon('refresh-cw')}<span>${busy ? 'Syncing' : 'Refresh'}</span></button>
       <button class="icon-btn" data-lock title="Lock Arena and forget key" aria-label="Lock Arena and forget key">${icon('lock-keyhole-open')}</button>` : '';
     $('lock').hidden = !(loaded || key);
     drawCard();
+    const groups = loaded ? P.grouped(alerts) : [];
+    const asks = groups.filter(g => g.kind === 'approval'), others = groups.filter(g => g.kind !== 'approval');
+    for (const id of ['count','pending-count']) {
+      $(id).hidden = !loaded;
+      $(id).textContent = asks.length;
+      $(id).classList.toggle('clear', !asks.length);
+    }
+    const undo = decided && review(decided) ? `<p class="decided">${icon('check')}${esc(review(decided))}, saved in this browser.<button class="text-btn" data-choice="Undo" data-stay data-id="${reportFor(decided)}">Undo</button></p>` : '';
     if (!loaded) {
-      $('findings').innerHTML = key && busy ? '<p class="quiet">Reading Knox’s reports…</p>' : `<p class="quiet">Findings and proposals appear here. ${accessButton()}</p>`;
+      const text = error ? esc(error) : key && busy ? 'Reading Knox’s reports…' : `Proposals and findings wait here. ${accessButton()}`;
+      $('findings').innerHTML = $('pending-list').innerHTML = `<p class="quiet">${text}</p>`;
       return;
     }
-    if (!alerts.length) {
-      $('findings').innerHTML = `<p class="quiet clear">${icon('circle-check')}Nothing needs you. The latest reports have no open findings.</p>`;
-      return;
-    }
-    const groups = P.grouped(alerts);
-    const items = (expanded ? groups : groups.slice(0,4)).map(({row, kind, section, text, message, names}) => {
+    // A proposal gets its decision buttons right here. Everything else opens its report.
+    const ask = ({row,text}) => `<article class="ask"><strong>${esc(text)}</strong>
+      <p><b>Needs approval</b><span>${esc(jobName(row))}</span><time>${stamp(row.created_at)}</time></p>
+      <div class="choices"><button data-choice="Approved" data-stay data-id="${reportFor(row)}">Approve</button><button data-row="${reportFor(row)}">Review</button><button data-choice="Declined" data-stay data-id="${reportFor(row)}">Decline</button></div></article>`;
+    const finding = ({row, kind, section, text, message, names}) => {
       const job = section === 'other' ? { title:P.agentName(row) + ', ' + row.status } : jobFor(section) || jobFor('daily');
       const many = names.length > 1;
       return `<button class="finding ${kind}" ${row ? 'data-row="' + reportFor(row) + '"' : 'data-job="' + job.id + '"'}>
@@ -71,10 +78,14 @@
         <span class="finding-copy"><strong>${esc(many ? message : text)}</strong>
           ${many ? `<span class="chips">${names.map(n => `<span>${esc(n)}</span>`).join('')}</span>` : ''}
           <span class="finding-from"><b>${labels[kind]}</b><span>${esc(job.title)}</span><time>${row ? stamp(row.created_at) : 'Due ' + P.atHour(job.hour)}</time></span></span>
-        <span class="review-link">${kind === 'approval' ? 'Review' : 'Details'} ${icon('chevron-right')}</span></button>`;
-    }).join('');
-    $('findings').innerHTML = `<div class="finding-list">${items}</div>` + (groups.length > 4 ?
-      `<button class="text-btn see-all" data-expand>${expanded ? 'Show fewer' : 'Show ' + (groups.length - 4) + ' more'} ${icon('chevron-down')}</button>` : '');
+        ${icon('chevron-right')}</button>`;
+    };
+    const note = asks.length ? '<p class="note">Decisions are saved in this browser. Knox won’t change code.</p>' : '';
+    const room = expanded ? others.length : asks.length ? 2 : 4;
+    $('findings').innerHTML = undo + asks.map(ask).join('') + note + (others.length ? `<p class="queue-more">Also needs attention<b>${alerts.length - asks.length}</b></p>` : '') + others.slice(0,room).map(finding).join('') +
+      (others.length > room || expanded ? `<button class="text-btn see-all" data-expand>${expanded ? 'Show fewer' : 'Show ' + (others.length - room) + ' more'} ${icon('chevron-down')}</button>` : '') +
+      (groups.length ? '' : `<p class="quiet clear">${icon('circle-check')}Nothing needs you. The latest reports have no open findings.</p>`);
+    $('pending-list').innerHTML = undo + (asks.length ? asks.map(ask).join('') + note : `<p class="quiet clear">${icon('circle-check')}No proposal is waiting for you.</p>`);
   }
 
   const compact = n => n >= 1e6 ? (n/1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n/1e3) + 'k' : n.toLocaleString('en-US');
@@ -90,12 +101,10 @@
   // Knox's report card: who he is, how the week went, and what he has run.
   function drawCard() {
     const name = `<b>${knox.name}</b><span class="tag">${knox.role}</span>`;
-    const skills = counts => `<div class="card-skills">${P.tally(counts ? rows : []).filter(t => t.kind === 'check').map(t =>
-      `<button data-job="${t.id}" title="${esc(t.title)}, ${t.when}">${icon(t.icon)}<span>${esc(t.title.replace(/ checks?$| proposal$| report$/,''))}</span>${counts ? `<b>${t.runs}</b>` : ''}</button>`).join('')}
-      <button data-agent class="more">${icon('arrow-right')}<span>${counts ? 'Full report' : 'What he does'}</span></button></div>`;
+    const more = `<button data-agent class="text-btn">${loaded ? 'Full report' : 'What he does'}${icon('chevron-right')}</button>`;
     if (!loaded) {
       $('shift-line').innerHTML = name + `<span>${key && busy ? 'Reading today’s reports…' : 'runs five checks a day, three hours apart.'}</span>`;
-      $('card-body').innerHTML = skills(false);
+      $('card-body').innerHTML = more;
       return;
     }
     const { log, mine, tasks, tokens, onTime } = record();
@@ -112,7 +121,7 @@
       <p><b>${onTime === null ? 'None yet' : onTime + '%'}</b><span>on time</span></p>
       <p><b>${tasks.length}</b><span>tasks on his schedule</span></p>
       <p><b>${mine.length}${cursor ? '+' : ''}</b><span>reports on record</span></p>
-      ${tokens ? `<p><b>${compact(tokens)}</b><span>tokens used</span></p>` : ''}</div>` + skills(true);
+      ${tokens ? `<p><b>${compact(tokens)}</b><span>tokens used</span></p>` : ''}${more}</div>`;
   }
   // The full report: everything he is scheduled to do, and what the loaded history shows he did.
   function openAgent() {
@@ -176,14 +185,95 @@
         cell.state === 'missed' ? 'No report' : cell.state === 'due' ? 'Due now' : cell.next ? 'Next' : cell.state === 'untracked' ? 'Not loaded' : '';
       button.className = button.className.replace(/ (?:failed|missing|approval|review|passed|reported|missed|is-next)\b/g,'') +
         (kind ? ' ' + kind : cell?.state === 'missed' ? ' missed' : cell?.next ? ' is-next' : '');
+      const node = window.HermesFloor.nodes[i];
+      node.className = (node.classList.contains('selected') ? 'selected ' : '') + (kind || (cell?.state === 'missed' ? 'missed' : cell?.next ? 'is-next' : '')) + (cell?.row ? ' in' : '');
+      node.firstElementChild.innerHTML = cell?.row ? icon(resultMarks[kind] || 'check') : cell?.state === 'missed' ? icon('x') : '';
       button.querySelector('.station-state').innerHTML = `<time>${P.atHour(job.hour).replace(':00','')}</time>` +
         (text ? `<span>${cell.row ? icon(resultMarks[kind] || runMarks.ran) : ''}${esc(text)}</span>` : '');
       window.HermesFloor.weeks[i].innerHTML = log ? [...log.days].reverse().map(d => mark(d.cells[i],d.day)).join('') : '';
     });
-    window.HermesFloor.dock.innerHTML = `<strong>Today</strong><span>${dayName(now.day)} ${dayDate(now.day)}</span>` +
-      (log ? `<small>Past 7 days, today last</small>` : '');
+    $('rail-day').textContent = log ? 'Past 7 days, today last' : 'Five checks a day';
+    window.HermesFloor.dock.innerHTML = `<strong>Today</strong><span>${dayName(now.day)} ${dayDate(now.day)}</span>`;
+    drawTelemetry();
+    drawTimeline(log);
     window.HermesFloor.shift(cells.filter(Boolean));
   }
+  // Reports received in each of the last 24 hours, of every kind.
+  function drawTelemetry() {
+    const mine = rows.filter(P.isHermes);
+    const hours = Array(24).fill(0), end = Date.now();
+    for (const row of mine) {
+      const ago = Math.floor((end - Date.parse(row.created_at)) / 36e5);
+      if (ago >= 0 && ago < 24) hours[23-ago]++;
+    }
+    const top = Math.max(1,...hours), total = hours.reduce((a,b) => a+b,0);
+    $('telemetry').title = 'Open his full report';
+    $('telemetry').innerHTML = `<i class="face"></i><span><strong>${knox.name}</strong>
+      <span class="pulse" aria-hidden="true">${hours.map(n => `<i class="${n ? 'on' : ''}" style="height:${n ? 18 + 82*n/top : 8}%"></i>`).join('')}</span>
+      <small>${loaded ? `${total} ${total === 1 ? 'report' : 'reports'} in the last 24 hours` : knox.role + ' agent'}</small></span>`;
+  }
+  // The report on the terminal against the run before it.
+  function drawChanges(row) {
+    const id = row && P.jobId(row);
+    const before = row && rows.find(r => P.jobId(r) === id && r.created_at < row.created_at);
+    const day = r => dayDate(P.eastern(r.created_at).day);
+    const commit = r => id === 'code' && String(r.task || '').match(/\bArena ([a-f0-9]{7,40})\b/i)?.[1];
+    $('changes-count').innerHTML = $('changes-between').textContent = $('changes-links').innerHTML = '';
+    if (!before) {
+      $('diff').innerHTML = `<p class="quiet">${row ? 'No earlier run of this check is loaded, so there is nothing to compare.' : 'Compares the report on the terminal with the run before it.'}</p>`;
+    } else {
+      const lines = P.compare(before,row);
+      const plus = lines.filter(l => l.sign === '+').length, minus = lines.filter(l => l.sign === '-').length;
+      $('changes-between').textContent = `${jobFor(id).title}, ${day(before)} to ${day(row)}`;
+      $('changes-count').innerHTML = plus + minus ? `<b class="plus">+${plus}</b> <b class="minus">-${minus}</b>` : 'No change';
+      $('diff').innerHTML = `<ol>${lines.map(l => `<li class="${l.sign === '+' ? 'plus' : l.sign === '-' ? 'minus' : ''}"><i>${l.sign}</i><span>${esc(l.text)}</span></li>`).join('')}</ol>`;
+      $('changes-links').innerHTML = `<button class="text-btn" data-row="${reportFor(before)}">${icon('history')}Previous report</button>`;
+    }
+    const to = row && commit(row), from = before && commit(before);
+    if (to) $('changes-links').innerHTML += `<a class="text-btn" target="_blank" rel="noopener noreferrer" href="${repository}/${from && from !== to ? `compare/${from}...${to}` : 'commit/' + to}">${icon('git-branch')}${from && from !== to ? 'Code diff on GitHub' : 'Commit on GitHub'}</a>`;
+  }
+  // Seven days on one clock. A bar starts when a report arrived and runs until the next one was due.
+  function drawTimeline(log) {
+    if (!log) {
+      $('operations-range').textContent = '';
+      $('timeline').innerHTML = `<p class="quiet">${key && busy ? 'Reading the last seven days…' : 'Seven days of runs, one row per check. ' + accessButton()}</p>`;
+      return;
+    }
+    const days = [...log.days].reverse(), DAY = 1440, span = days.length * DAY;
+    const nowAt = (days.length-1) * DAY + now.minutes;
+    const at = m => (m/span*100).toFixed(3) + '%';
+    $('operations-range').textContent = `${dayDate(days[0].day)} to ${dayDate(now.day)}`;
+    const head = `<div class="tl-row tl-head"><span></span><div>${days.map((d,i) => `<span class="${i === days.length-1 ? 'today' : ''}"><b>${dayName(d.day)} ${dayDate(d.day)}</b><i><time>6 AM</time><time>12 PM</time><time>6 PM</time></i></span>`).join('')}</div></div>`;
+    const body = P.jobs.map((job,j) => {
+      const cells = days.map(d => d.cells[j]);
+      const ran = cells.filter(c => c.row), good = ran.filter(c => P.result(c.row) === 'passed').length;
+      const due = cells.filter(c => ['ran','late','missed'].includes(c.state)).length;
+      const bars = cells.map((cell,i) => {
+        const slot = i*DAY + job.hour*60, end = Math.min(slot + DAY, span);
+        const when = dayName(days[i].day) + ' ' + dayDate(days[i].day);
+        // Today's labels may use the rest of the day; the bar itself stops at the present.
+        const place = a => `style="left:${at(a)};width:${at(end-a)};--part:${Math.min(100,Math.max(6,(nowAt-a)/(end-a)*100)).toFixed(1)}%"`;
+        const edge = job.hour < 12 ? '' : i === days.length-1 ? ' edge' : i === days.length-2 ? ' near-edge' : '';
+        if (cell.state === 'untracked') return '';
+        if (cell.state === 'upcoming' || cell.state === 'due') return `<span class="tl-run waiting${edge}" style="left:${at(slot)};width:${at(end-slot)}"><b>${cell.state === 'due' ? 'Due now' : 'Due ' + P.atHour(job.hour).replace(':00','')}</b><i></i></span>`;
+        if (!cell.row) return `<button class="tl-run missed${edge}" ${cell.early ? `data-row="${reportFor(cell.early)}"` : `data-job="${job.id}"`} ${place(slot)} aria-label="${esc(job.title)}, ${when}: no report"><b>No report</b><i></i></button>`;
+        const start = i*DAY + P.eastern(cell.row.created_at).minutes;
+        const found = review(cell.row) || labels[P.result(cell.row)];
+        const kind = review(cell.row) ? 'reported' : P.result(cell.row);
+        return `<button class="tl-run ${kind}${edge}" data-row="${reportFor(cell.row)}" ${place(start)} title="${esc(P.headline(cell.row))}" aria-label="${esc(job.title)}, ${when}: ${esc(found)}">
+          <b>${esc(P.headline(cell.row))}</b><i></i><small>${icon(resultMarks[kind] || 'check')}${esc(cell.state === 'late' ? cell.late + ' min late' : found)}</small></button>`;
+      }).join('');
+      return `<div class="tl-row"><button class="tl-job" data-job="${job.id}">${icon(job.icon)}<span><strong>${esc(job.title)}</strong><small>Daily at ${P.atHour(job.hour).replace(':00','')}</small><em>${good ? `${good} of ${due} passed` : `${ran.length} of ${due} reported`}</em></span></button>
+        <div class="tl-track">${days.map(() => '<u></u>').join('')}${bars}<s style="left:${at(nowAt)}"></s></div></div>`;
+    }).join('');
+    const old = $('timeline').querySelector('.tl-scroll'), left = old?.scrollLeft;
+    $('timeline').innerHTML = `<div class="tl-scroll" tabindex="0" aria-label="Seven days of runs">${head}${body}</div>
+      <p class="tl-key"><span class="passed">Passed</span><span class="reported">Reported</span><span class="missing">Missing data or check result</span><span class="approval">Needs approval</span><span class="failed">Failed</span><span class="missed">No report</span><span class="waiting">Not due yet</span></p>
+      <p class="sub">Each bar starts when a report arrived and lasts until the next one was due. It does not show how long the run took.</p>`;
+    const scroll = $('timeline').querySelector('.tl-scroll');
+    scroll.scrollLeft = left ?? scroll.scrollWidth;
+  }
+
   function drawLog() {
     $('filters').hidden = !loaded;
     $('paging').innerHTML = '';
@@ -199,15 +289,24 @@
     const query = $('search').value.trim().toLowerCase();
     const list = rows.filter(r => (!$('agent').value || r.agent === $('agent').value) &&
       (!$('filter').value || P.jobId(r) === $('filter').value) &&
+      (!kind || (kind === 'problem' ? !['passed','reported'].includes(P.result(r)) : P.result(r) === kind)) &&
       (!query || [r.agent,r.status,r.task,r.model,r.created_at,jobName(r)].join(' ').toLowerCase().includes(query)));
-    const pages = Math.max(1,Math.ceil(list.length / pageSize));
+    // Runs of the same entry, such as session endings, fold into one row that opens on request.
+    const folds = [];
+    for (const row of list) {
+      const fold = folds.at(-1);
+      if (fold && P.jobId(row) === 'other' && fold[0].status === row.status && fold[0].task === row.task && fold[0].agent === row.agent) fold.push(row);
+      else folds.push([row]);
+    }
+    const entries = folds.flatMap(f => f.length < 3 ? f.map(row => [row]) : opened.has(f[0].id) ? [f,...f.map(row => [row])] : [f]);
+    const pages = Math.max(1,Math.ceil(entries.length / pageSize));
     page = Math.min(page,pages - 1);
-    const records = list.slice(page * pageSize, (page + 1) * pageSize).map(row => {
-      const summary = row.task || row.status;
-      return `<button class="log-row" data-raw="${reportFor(row)}" aria-label="Raw log for ${esc(P.agentName(row))} · ${esc(jobName(row))} · ${stamp(row.created_at)}">
-        <time>${stamp(row.created_at)}</time>${agents.length > 1 ? `<span class="agent-name">${esc(P.agentName(row))}</span>` : ''}
-        <span class="log-title"><strong>${esc(jobName(row))}</strong><span>${esc(summary)}</span></span>
-        ${rowTag(row)}${icon('chevron-right')}</button>`;
+    const records = entries.slice(page * pageSize, (page + 1) * pageSize).map(fold => {
+      const row = fold[0], many = fold.length > 1, open = many && opened.has(row.id);
+      return `<button class="log-row ${many ? 'fold' : ''}" ${many ? `data-fold="${reportFor(row)}" aria-expanded="${open}"` : `data-raw="${reportFor(row)}" aria-label="Raw log for ${esc(P.agentName(row))}, ${esc(jobName(row))}, ${stamp(row.created_at)}"`}>
+        <span class="log-title"><strong>${esc(jobName(row))}${many ? ` <b>${fold.length}</b>` : ''}</strong><span>${esc(row.task || row.status)}</span></span>
+        <time>${many ? stamp(fold.at(-1).created_at) + ' to ' : ''}${stamp(row.created_at)}${agents.length > 1 ? ', ' + esc(P.agentName(row)) : ''}</time>
+        ${many ? icon(open ? 'chevron-down' : 'chevron-right') : rowTag(row)}</button>`;
     }).join('');
     $('records').innerHTML = records || `<p class="padded">${rows.length ? 'No matching results in the loaded history.' : 'No activity has been reported yet.'}</p>`;
     $('paging').innerHTML = `<span>${list.length} ${list.length === 1 ? 'record' : 'records'} ${cursor ? 'loaded' : ''}</span>
@@ -224,7 +323,7 @@
   }
 
   function updateFloor() {
-    window.HermesFloor?.update(rows,loaded,row=>openRow(row,true));
+    window.HermesFloor?.update(rows,loaded,row=>openRow(row,true),drawChanges);
   }
 
   function openJob(id) {
@@ -297,7 +396,7 @@
     keyNames.forEach(name => storage.erase(name));
     busy = loaded = false;
     key = error = ''; lastSync = cursor = null;
-    rows = []; page = 0; expanded = showMore = false;
+    rows = []; page = 0; expanded = showMore = false; decided = null; opened.clear(); setKind('');
     $('drawer').close(); $('detail').replaceChildren();
     $('key').value = $('search').value = $('filter').value = '';
     $('agent').replaceChildren(); $('agent').hidden = true;
@@ -351,6 +450,27 @@
     }
   }
 
+  function setKind(value) {
+    kind = value;
+    for (const b of $('kinds').children) b.setAttribute('aria-pressed',String(b.dataset.kind === kind));
+  }
+  // Agent Operations is its own screen. Every other link belongs to the overview.
+  function setView(hash) {
+    const view = hash === '#operations' ? 'operations' : 'overview';
+    const changed = document.body.dataset.view !== view;
+    document.body.dataset.view = view;
+    if (changed) {
+      if (view === 'operations') {
+        scrollTo({top:0,behavior:'instant'});
+        const scroll = $('timeline').querySelector('.tl-scroll');
+        if (scroll) scroll.scrollLeft = scroll.scrollWidth;
+      } else if (hash.length > 1) $(hash.slice(1))?.scrollIntoView({behavior:'instant'});
+    }
+    highlight();
+  }
+  function goHome() {
+    if (document.body.dataset.view === 'operations') { history.pushState(null,'','#overview'); setView('#overview'); }
+  }
   function setMenu(open) {
     $('menu').setAttribute('aria-expanded',String(open));
     $('nav').classList.toggle('visible',open);
@@ -381,7 +501,7 @@
     if ('expand' in d) { expanded = !expanded; drawAttention(); }
     if ('check' in d) checkSites();
     if ('unlock' in d) {
-      $('drawer').close();
+      $('drawer').close(); goHome();
       $('workspace').scrollIntoView();
       (key ? document.querySelector('[data-refresh]') : $('key')).focus({preventScroll:true});
     }
@@ -389,7 +509,7 @@
     if (d.job) openJob(d.job);
     if (row && (d.raw || d.row)) openRow(row,!!d.raw);
     if (row && d.replay) {
-      $('drawer').close();
+      $('drawer').close(); goHome();
       window.HermesFloor.replay(row);
     }
     if (row && d.copy) {
@@ -400,24 +520,32 @@
       if (d.choice === 'Undo') delete decisions[row.id];
       else decisions[row.id] = { choice:d.choice, at:new Date().toISOString() };
       if (!storage.write(decisionKey,JSON.stringify(decisions))) error = 'Review saved for this session only.';
-      draw(); openRow(row,false);
+      decided = 'stay' in d && d.choice !== 'Undo' ? row : null;
+      draw();
+      if (!('stay' in d)) openRow(row,false);
     }
+    if ('kind' in d) { setKind(d.kind); page = 0; drawLog(); }
+    if (d.fold) { opened.has(d.fold) ? opened.delete(d.fold) : opened.add(d.fold); drawLog(); }
     if (d.page || 'history' in d) {
       if (d.page) page += Number(d.page);
       else {
-        $('drawer').close(); $('filter').value = d.history; $('search').value = $('agent').value = ''; page = 0;
+        $('drawer').close(); goHome(); setKind(''); $('filter').value = d.history; $('search').value = $('agent').value = ''; page = 0;
       }
-      drawLog(); $('activity').scrollIntoView();
+      drawLog();
+      if (!d.page) $('activity').scrollIntoView();
     }
   });
 
   const navLinks = Array.from($('nav').querySelectorAll('a'));
   function highlight() {
+    const operations = document.body.dataset.view === 'operations';
+    const links = navLinks.filter(a => (a.hash === '#operations') === operations);
     const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 3;
-    const active = end && window.scrollY > 0 ? navLinks.at(-1) :
-      navLinks.filter(a => $(a.hash.slice(1)).getBoundingClientRect().top <= 120).at(-1);
+    const active = operations || (end && window.scrollY > 0) ? links.at(-1) :
+      links.filter(a => $(a.hash.slice(1)).getBoundingClientRect().top <= 120).at(-1);
     navLinks.forEach(a => a === active ? a.setAttribute('aria-current','location') : a.removeAttribute('aria-current'));
   }
+  addEventListener('hashchange',() => setView(location.hash));
   addEventListener('scroll',highlight,{passive:true});
   addEventListener('storage',e => {
     if (e.key === keyNames[0] && !e.newValue && key) lock();
@@ -428,7 +556,7 @@
     window.HermesFloor.setClock(current.minutes);
     if (current.minutes !== now.minutes || current.day !== now.day) {
       if (current.day !== now.day || P.jobs.some(j => current.minutes === j.hour * 60 || current.minutes === j.hour * 60 + 15)) draw();
-      else now = current;
+      else { now = current; if (loaded && document.body.dataset.view === 'operations') drawTimeline(P.runLog(rows,now,7)); }
     }
   }
   let lastAttempt = 0;
@@ -454,7 +582,7 @@
   setInterval(refreshVisible,5000);
   setInterval(tick,1000);
   key = storage.read(keyNames[0]) || storage.read(keyNames[1]) || '';
-  tick(); draw(); updateFloor(); highlight();
+  tick(); draw(); updateFloor(); setView(location.hash);
   if (key) read(false,storage.read(keyNames[1])).finally(()=>window.HermesFloor?.offerPreview());
   else window.HermesFloor?.offerPreview();
 })();

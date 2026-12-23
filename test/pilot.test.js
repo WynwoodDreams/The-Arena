@@ -162,3 +162,12 @@ test("the report card counts loaded runs per task and reads either agent name", 
   assert.equal(P.agentName({agent:"Hermes"}), "Knox");
   assert.equal(P.agentName({agent:"Scout"}), "Scout");
 });
+
+test("a report is compared with the run before it", () => {
+  const before = record("Website check","Main: HTTP 200 | Board: HTTP 200 | Old: HTTP 200",9,"2026-12-12");
+  const after = record("Website check","Main: HTTP 200 | Board: HTTP 503",9,"2026-12-13");
+  assert.deepEqual(P.compare(before,after).map(l => l.sign + l.text), [" Main: HTTP 200","-Board: HTTP 200","+Board: HTTP 503","-Old: HTTP 200"]);
+  assert.ok(P.compare(before,before).every(l => l.sign === " "));
+  assert.equal(P.headline(after), "1 of 2 sites up");
+  assert.equal(P.headline(record("Code checks passed","Arena 2f7fe3b | 36 passed, 0 failed",12)), "36 passed, 0 failed");
+});
