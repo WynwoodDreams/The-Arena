@@ -1,57 +1,30 @@
+#meter-body { display: grid; grid-template-columns: minmax(230px, 3fr) minmax(0, 9fr); column-gap: 28px; }
+#meter-side { padding: 22px 0 14px 24px; display: flex; flex-direction: column; align-items: flex-start; }
+#meter-side > span { font-size: 13px; color: var(--muted); }
+#meter-total { font-size: 34px; font-weight: 800; line-height: 1.25; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
 #meter-tools select, #meter-bands button, #meter-models button {
   background: #11161a;
-  border: 1px solid #344148;
-  border-radius: 5px;
-  padding: 7px 12px;
-  font-size: 12px;
+  border: 1px solid #2b363c;
+  border-radius: 4px;
+  padding: 6px 11px;
+  font-size: 12.5px;
 }
-#meter-top, #meter-foot, #meter-models, #meter-bands, #meter-confirm {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-#meter-top, #meter-foot {
-  justify-content: space-between;
-  padding: 18px 24px;
-}
-#meter-total {
-  display: block;
-  font: 500 31px/1.3 var(--mono);
-  letter-spacing: -.05em;
-}
-#meter-bands button[aria-pressed=true], #meter-models button[aria-pressed=true] {
-  border-color: #18787b;
-  color: var(--cyan);
-  background: #062326;
-}
-#meter-scroll { overflow-x: auto; }
+#meter-foot, #meter-models, #meter-bands, #meter-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#meter-bands, #meter-models { margin-top: 14px; }
+#meter-bands button[aria-pressed=true], #meter-models button[aria-pressed=true] { border-color: #18787b; color: var(--cyan); background: #062326; }
+#meter-scroll { overflow-x: auto; padding-top: 14px; }
 #meter-waves { display: block; height: 240px; cursor: pointer; }
-#meter-models { padding: 0 24px; }
 #meter-models button { overflow-wrap: anywhere; max-width: 100%; }
-#meter-readout, #meter-settings, #meter-message, #meter-editor, #meter-confirm {
-  margin: 14px 24px;
-  overflow-wrap: anywhere;
-}
-#meter-readout { font: 500 12px/1.7 var(--mono); color: var(--soft); }
-#meter-settings, #meter-foot { color: var(--muted); font-size: 12px; }
-#meter-foot { border-top: 1px solid var(--line); }
+#meter-settings, #meter-message, #meter-editor, #meter-confirm { grid-column: 1 / -1; margin: 12px 24px; overflow-wrap: anywhere; }
+#meter-readout { margin-top: 14px; font-size: 13px; line-height: 1.7; color: var(--soft); overflow-wrap: anywhere; }
+#meter-settings, #meter-foot { color: var(--muted); font-size: 12.5px; }
+#meter-foot { grid-column: 1 / -1; justify-content: space-between; padding: 14px 24px; border-top: 1px solid var(--line); }
 #meter-message:empty, #meter-settings:empty { display: none; }
 #meter-confirm { gap: 20px; }
-#meter-data {
-  display: block;
-  margin: 10px 0;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  width: 100%;
-  padding: 10px;
+#meter-data { display: block; margin: 10px 0; color: var(--ink); background: var(--bg); border: 1px solid var(--line); width: 100%; padding: 10px; }
+@media(max-width: 860px) {
+  #meter-body { grid-template-columns: minmax(0, 1fr); }
+  #meter-side { padding: 18px 18px 0; }
+  #meter-foot { padding: 14px 18px; }
 }
-@media(max-width: 1050px) and (min-width: 781px) {
-  #nav { gap: 14px; font-size: 12px; }
-}
-@media(max-width: 600px) {
-  #meter-top, #meter-foot { padding: 14px; }
-  #meter-models { padding: 0 14px; }
-  #meter-readout, #meter-settings, #meter-message, #meter-editor, #meter-confirm { margin: 12px 14px; }
-}
+@media(max-width: 780px) { #meter-tools select { max-width: none; } }

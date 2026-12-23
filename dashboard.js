@@ -44,24 +44,21 @@
     $('count').textContent = alerts.length;
     $('count').classList.toggle('clear', !alerts.length);
     $('access').hidden = loaded || !!key;
+    $('workspace').classList.toggle('locked',!loaded && !key);
     $('keyform').querySelector('button').disabled = busy;
     $('notice').hidden = !error;
     $('notice').textContent = error;
-    $('sync').innerHTML = loaded || key ? `<span class="mono wide">${lastSync ? 'Synced ' + time(lastSync) + ' ET' : ''}</span>
+    $('sync').innerHTML = loaded || key ? `<span class="synced">${lastSync ? 'Synced ' + time(lastSync) + ' ET' : ''}</span>
       <button class="text-btn" data-refresh ${busy ? 'disabled' : ''}>${icon('refresh-cw')}${busy ? 'Syncing' : 'Refresh'}</button>
-      <button class="icon-btn" data-lock title="Lock Arena and forget key" aria-label="Lock Arena and forget key">${icon('lock-keyhole-open')}</button>` :
-      `<span class="mono">${icon('lock-keyhole')}Private</span>`;
-    $('synced').textContent = lastSync && (loaded || key) ? 'Synced ' + time(lastSync) + ' ET ·' : '';
+      <button class="icon-btn" data-lock title="Lock Arena and forget key" aria-label="Lock Arena and forget key">${icon('lock-keyhole-open')}</button>` : '';
     $('lock').hidden = !(loaded || key);
-    const recent = rows.find(P.isHermes);
-    $('recent').innerHTML = recent ? 'Latest · ' + esc(jobName(recent)) + ' <span>' + stamp(recent.created_at) + ' ET</span>' :
-      loaded ? 'Awaiting first report' : P.jobs.length + ' scheduled jobs';
+    drawShift();
     if (!loaded) {
-      $('findings').innerHTML = key && busy ? '<div class="panel padded">Reading Hermes reports…</div>' : '';
+      $('findings').innerHTML = key && busy ? '<p class="quiet">Reading Hermes’ reports…</p>' : `<p class="quiet">Findings and proposals appear here. ${accessButton()}</p>`;
       return;
     }
     if (!alerts.length) {
-      $('findings').innerHTML = `<div class="panel success padded">${icon('circle-check')}No open findings in the latest reports.</div>`;
+      $('findings').innerHTML = `<p class="quiet clear">${icon('circle-check')}Nothing needs you. The latest reports have no open findings.</p>`;
       return;
     }
     const groups = P.grouped(alerts);
@@ -69,14 +66,28 @@
       const job = section === 'other' ? { title:row.agent + ' · ' + row.status } : jobFor(section) || jobFor('daily');
       const many = names.length > 1;
       return `<button class="finding ${kind}" ${row ? 'data-row="' + reportFor(row) + '"' : 'data-job="' + job.id + '"'}>
-        <span class="finding-label">${icon(symbols[kind])}${labels[kind]}</span>
-        <span class="finding-time">${row ? stamp(row.created_at) : P.atHour(job.hour) + ' ET'}</span>
-        <span class="finding-copy"><strong>${esc(job.title)}${many ? ` <span class="mono">${names.length} affected</span>` : ''}</strong><span>${esc(many ? message : text)}</span></span>
-        ${many ? `<span class="chips">${names.map(n => `<span>${esc(n)}</span>`).join('')}</span>` : ''}
+        ${icon(symbols[kind])}
+        <span class="finding-copy"><strong>${esc(many ? message : text)}</strong>
+          ${many ? `<span class="chips">${names.map(n => `<span>${esc(n)}</span>`).join('')}</span>` : ''}
+          <span class="finding-from"><b>${labels[kind]}</b><span>${esc(job.title)}</span><time>${row ? stamp(row.created_at) : 'Due ' + P.atHour(job.hour)}</time></span></span>
         <span class="review-link">${kind === 'approval' ? 'Review' : 'Details'} ${icon('chevron-right')}</span></button>`;
     }).join('');
-    $('findings').innerHTML = `<div class="panel">${items}</div>` + (groups.length > 4 ?
+    $('findings').innerHTML = `<div class="finding-list">${items}</div>` + (groups.length > 4 ?
       `<button class="text-btn see-all" data-expand>${expanded ? 'Show fewer' : 'Show ' + (groups.length - 4) + ' more'} ${icon('chevron-down')}</button>` : '');
+  }
+
+  // One sentence under the title: how today is going, and whether anything needs a person.
+  function drawShift() {
+    const name = `<b>Hermes</b><span class="tag">Pilot</span>`;
+    if (!loaded) {
+      $('shift-line').innerHTML = name + `<span>${key && busy ? 'Reading today’s reports…' : 'runs five checks a day, three hours apart.'}</span>`;
+      return;
+    }
+    const day = P.runLog(rows,now,1).days[0];
+    const next = P.jobs.find(j => j.hour * 60 > now.minutes);
+    const count = day.ran === P.jobs.length ? 'reported all five checks today.' : `has reported ${day.ran} of ${P.jobs.length} checks today.`;
+    $('shift-line').innerHTML = name + `<span>${count}${next ? ` Next is the ${next.title.toLowerCase().replace(/ checks$/,' check')}${next.id === 'infra' ? ' check' : ''} at ${P.atHour(next.hour)}.` : ''}</span>` +
+      (alerts.length ? `<a class="needs" href="#attention">${icon('triangle-alert')}${alerts.length} ${alerts.length === 1 ? 'needs' : 'need'} attention</a>` : '');
   }
 
   function itemList(items) {
@@ -100,12 +111,12 @@
     const row = latest.daily;
     const date = row ? P.eastern(row.created_at).day : now.day;
     const dated = date !== now.day;
-    $('brief-controls').innerHTML = `<span class="mono">${dated ? 'Latest · ' : ''}${longDate(row?.created_at || Date.now())}</span>` +
+    $('brief-controls').innerHTML = (dated ? '' : `<span class="synced">${longDate(row?.created_at || Date.now())}</span>`) +
       (row ? rawButton(row) : '');
     if (!row) {
       $('summary').innerHTML = `<div class="empty-brief"><div><strong>${loaded ? 'Waiting for the first daily report' : 'Hermes daily report'}</strong>
         <p>${loaded ? 'No daily report in the loaded history. Individual check results appear below.' : 'Infrastructure, website results, code checks and proposals in one report.'}</p></div>
-        <span class="mono">${icon('clock-3')}Scheduled · 6:00 PM ET</span></div>`;
+        <span class="when">${icon('clock-3')}6:00 PM ET</span></div>`;
       return;
     }
     const sections = P.reportSections(row.task);
@@ -118,55 +129,60 @@
       (!sections.length ? '<p class="padded">No findings included. Open the raw log for details.</p>' : '');
   }
   const runMarks = { ran:'circle-check', late:'clock-3', missed:'circle-x', due:'refresh-cw', upcoming:'clock-3', untracked:'' };
+  const resultMarks = { failed:'circle-x', missing:'circle-help', approval:'clipboard-check', review:'triangle-alert' };
   const dayName = day => displayDate(day + 'T17:00Z',{ weekday:'short' });
   const dayDate = day => displayDate(day + 'T17:00Z',{ month:'short', day:'numeric' });
-  function runCell(cell, day, isNext) {
+  // On-time runs share their column's time, so a cell only names a time when it differs.
+  function runCell(cell, day) {
     const { job, state, row, late } = cell;
     const when = dayName(day) + ' ' + dayDate(day) + ', ' + job.title;
-    if (state === 'untracked') return `<td><span class="run untracked" title="Before the loaded history" aria-label="${esc(when)}: before the loaded history">—</span></td>`;
+    if (state === 'untracked') return `<td><span class="run untracked" title="Before the loaded history" aria-label="${esc(when)}: before the loaded history"><i></i></span></td>`;
     if (!row) {
-      const text = state === 'missed' ? 'No report' : state === 'due' ? 'Due now' : 'Scheduled';
       // A run before the scheduled time is shown, but it does not stand in for the scheduled one.
-      const early = state === 'missed' && cell.early;
-      const note = early ? 'Ran early ' + time(early.created_at) : 'Due ' + P.atHour(job.hour);
-      return `<td><button class="run ${state} ${isNext ? 'next' : ''}" ${early ? 'data-row="' + reportFor(early) + '"' : 'data-job="' + job.id + '"'} aria-label="${esc(when)}: ${state === 'missed' ? 'no report at the scheduled time, ' + note.toLowerCase() : text.toLowerCase() + ' ' + P.atHour(job.hour)}">
-        <span class="run-time">${icon(runMarks[state])}<b>${state === 'missed' ? 'No report' : P.atHour(job.hour)}</b></span>
-        <small>${state === 'missed' ? note : text}</small></button></td>`;
+      const early = cell.early;
+      const note = early ? 'ran early, ' + time(early.created_at) : 'due ' + P.atHour(job.hour);
+      return `<td><button class="run missed" ${early ? 'data-row="' + reportFor(early) + '"' : 'data-job="' + job.id + '"'} aria-label="${esc(when)}: no report at the scheduled time, ${note}">
+        ${icon(runMarks.missed)}<span><b>No report</b>${early ? `<small>${note}</small>` : ''}</span></button></td>`;
     }
     const kind = review(row) ? 'reported' : P.result(row);
     const found = review(row) || labels[kind];
-    return `<td><button class="run ${state} ${kind}" data-row="${reportFor(row)}" aria-label="${esc(when)}: reported ${time(row.created_at)}${state === 'late' ? ', ' + late + ' minutes late' : ''}, ${esc(found)}">
-      <span class="run-time">${icon(runMarks[state])}<b>${time(row.created_at)}</b></span>
-      <small>${state === 'late' ? '<em>Late</em> · ' : ''}${esc(found)}</small></button></td>`;
+    return `<td><button class="run ${state} ${kind}" data-row="${reportFor(row)}" title="${time(row.created_at)}" aria-label="${esc(when)}: reported ${time(row.created_at)}${state === 'late' ? ', ' + late + ' minutes late' : ''}, ${esc(found)}">
+      ${icon(resultMarks[kind] || runMarks.ran)}<span><b>${esc(found)}</b>${state === 'late' ? `<small>${late} min late</small>` : ''}</span></button></td>`;
+  }
+  // Today is the row under the floor. Each station carries its own result.
+  function drawToday(day) {
+    const next = P.jobs.find(j => j.hour * 60 > now.minutes);
+    const cells = P.jobs.map((job,i) => day ? { ...day.cells[i], next:job === next } : null);
+    P.jobs.forEach((job,i) => {
+      const cell = cells[i], button = window.HermesFloor.buttons[i];
+      const kind = cell?.row ? (review(cell.row) ? 'reported' : P.result(cell.row)) : '';
+      const text = !cell ? '' : cell.row ? (review(cell.row) || labels[kind]) + (cell.state === 'late' ? `, ${cell.late} min late` : '') :
+        cell.state === 'missed' ? 'No report' : cell.state === 'due' ? 'Due now' : cell.next ? 'Next' : cell.state === 'untracked' ? 'Not loaded' : '';
+      button.className = button.className.replace(/ (?:failed|missing|approval|review|passed|reported|missed|is-next)\b/g,'') +
+        (kind ? ' ' + kind : cell?.state === 'missed' ? ' missed' : cell?.next ? ' is-next' : '');
+      button.querySelector('.station-state').innerHTML = `<time>${P.atHour(job.hour).replace(':00','')}</time>` +
+        (text ? `<span>${cell.row ? icon(resultMarks[kind] || runMarks.ran) : ''}${esc(text)}</span>` : '');
+    });
+    window.HermesFloor.dock.innerHTML = `<strong>Today</strong><span>${dayName(now.day)} ${dayDate(now.day)}</span>`;
+    window.HermesFloor.shift(cells.filter(Boolean));
   }
   function drawRuns() {
-    const next = P.jobs.find(j => j.hour * 60 > now.minutes) || P.jobs[0];
-    const head = `<thead><tr><th scope="col"><span class="mono">Day</span></th>${P.jobs.map(job =>
-      `<th scope="col" class="${job === next ? 'up-next' : ''}"><button data-job="${job.id}" title="${esc(job.description)}">
-        ${icon(job.icon)}<strong>${job.title}</strong><span class="mono">${P.atHour(job.hour)}${job === next ? '<span class="wide"> · Next</span>' : ''}</span></button></th>`).join('')}
-      <th scope="col" class="tally"><span class="mono">Ran</span></th></tr></thead>`;
-    const nextTile = `<button class="tile next-tile" data-job="${next.id}"><span class="mono">Next up</span>
-      <span class="tile-main">${icon(next.icon)}<strong>${next.title}</strong></span><span class="tile-sub">${P.nextRun(next,now)} ET</span></button>`;
     if (!loaded) {
-      $('scoreboard').innerHTML = `<div class="tile"><span class="mono">Scheduled runs</span><b>${P.jobs.length}<i> a day</i></b>
-        <span class="tile-sub">Unlock to see which ones reported.</span></div>` + nextTile;
-      $('runs').innerHTML = `<div class="run-scroll"><table class="run-table">${head}</table></div>
-        <div class="log-lock">${icon('calendar-days')}<span>Seven days of scheduled runs</span>${key && busy ? '' : accessButton()}</div>`;
+      drawToday(null);
+      $('scoreboard').innerHTML = '';
+      $('runs').innerHTML = `<p class="quiet">${key && busy ? 'Reading the last seven days…' : 'Seven days of scheduled runs, one column per check. ' + accessButton()}</p>`;
       return;
     }
     const log = P.runLog(rows,now,7);
-    const body = log.days.map((d,i) => `<tr class="${i ? '' : 'today'}"><th scope="row"><strong>${i ? dayName(d.day) : 'Today'}</strong><span class="mono">${dayDate(d.day)}</span></th>
-      ${d.cells.map(c => runCell(c,d.day,!i && c.job === next && c.state === 'upcoming')).join('')}
-      <td class="tally ${d.due && d.ran < d.due ? 'short' : ''}">${d.due ? d.ran + '/' + d.due : '—'}</td></tr>`).join('');
-    const gaps = [log.missed ? log.missed + ' missed' : '', log.late ? log.late + ' late' : ''].filter(Boolean);
-    const ticks = [...log.days].reverse().map(d => `<i class="${!d.due ? '' : d.ran < d.due ? 'short' : 'full'}" title="${dayName(d.day)} ${dayDate(d.day)} · ${d.due ? d.ran + ' of ' + d.due + ' reported' : 'nothing due'}"></i>`).join('');
-    $('scoreboard').innerHTML = `<div class="tile ${log.missed ? 'short' : log.due ? 'full' : ''}"><span class="mono">Runs reported · 7 days</span>
-      <b>${log.ran}<i>/${log.due}</i></b><span class="tile-sub">${gaps.length ? `<em>${gaps.join(' · ')}</em>` : log.due ? 'None missed or late' : 'No runs due yet'}</span>
-      <span class="ticks" aria-hidden="true">${ticks}</span></div>` + nextTile;
-    $('runs').innerHTML = `<div class="run-scroll"><table class="run-table">${head}<tbody>${body}</tbody></table></div>
-      <div class="run-key"><span>${icon('circle-check')}Reported on time</span><span class="late">${icon('clock-3')}More than 15 min late</span>
-        <span class="missed">${icon('circle-x')}No report</span>
-        ${log.days.some(d => d.cells.some(c => c.state === 'untracked')) ? `<span>— Before the oldest ${cursor ? 'loaded' : 'recorded'} report</span>` : ''}<span>A run counts only when Hermes’s report reached the Arena.</span></div>`;
+    drawToday(log.days[0]);
+    const head = `<thead><tr><th scope="col"><span class="sr">Day</span></th>${P.jobs.map(job =>
+      `<th scope="col"><button data-job="${job.id}" title="${esc(job.description)}">${icon(job.icon)}<span>${job.title}</span></button></th>`).join('')}</tr></thead>`;
+    const body = log.days.slice(1).map(d => `<tr><th scope="row"><strong>${dayName(d.day)}</strong><span>${dayDate(d.day)}</span>
+      <em class="${d.due && d.ran < d.due ? 'short' : ''}">${d.due ? d.ran + '/' + d.due : ''}</em></th>${d.cells.map(c => runCell(c,d.day)).join('')}</tr>`).join('');
+    const gaps = [log.missed ? log.missed + ' missed' : '', log.late ? log.late + ' late' : ''].filter(Boolean).join(', ');
+    $('scoreboard').innerHTML = `<span class="score">${log.due ? `<b>${log.ran} of ${log.due}</b> reported in 7 days${gaps ? `, <em>${gaps}</em>` : ', none late'}` : 'No runs due yet'}</span>`;
+    $('runs').innerHTML = `<table class="run-table">${head}<tbody>${body}</tbody></table>
+      <p class="run-key">Late means more than 15 minutes after the scheduled time. A run counts only when its report reached the Arena.${log.days.some(d => d.cells.some(c => c.state === 'untracked')) ? ` Blank slots are older than the oldest ${cursor ? 'loaded' : 'recorded'} report.` : ''}</p>`;
   }
   function drawLog() {
     $('filters').hidden = !loaded;
@@ -367,7 +383,7 @@
     if ('check' in d) checkSites();
     if ('unlock' in d) {
       $('drawer').close();
-      $('attention').scrollIntoView();
+      $('workspace').scrollIntoView();
       (key ? document.querySelector('[data-refresh]') : $('key')).focus({preventScroll:true});
     }
     if (d.job) openJob(d.job);
@@ -407,8 +423,9 @@
     if (e.key === keyNames[0] && !e.newValue && key) lock();
   });
   function tick() {
-    $('clock').textContent = displayDate(Date.now(),{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
+    $('clock').textContent = displayDate(Date.now(),{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true});
     const current = P.eastern(Date.now());
+    window.HermesFloor.setClock(current.minutes);
     if (current.minutes !== now.minutes || current.day !== now.day) {
       if (current.day !== now.day || P.jobs.some(j => current.minutes === j.hour * 60 || current.minutes === j.hour * 60 + 15)) draw();
       else now = current;

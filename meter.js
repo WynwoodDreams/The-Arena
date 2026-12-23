@@ -132,8 +132,8 @@
       ({name,count,input,output,total:input+output})) : byModel();
     const total = plotted.reduce((sum,row) => sum + row[band],0);
     const count = plotted.reduce((sum,row) => sum + row.count,0);
-    el('unit').textContent = band + ' tokens · ' + number(count) + (snapshotMode ? ' sessions' : ' loaded reports');
-    el('total').textContent = plotted.length ? number(total) : '—';
+    el('unit').textContent = (band === 'total' ? 'Tokens' : band === 'input' ? 'Input tokens' : 'Output tokens') + ' across ' + number(count) + (snapshotMode ? ' sessions' : ' loaded reports');
+    el('total').textContent = plotted.length ? number(total) : 'None yet';
     el('stamp').textContent = snapshotMode ?
       (preview ? 'Snapshot preview · Unsaved' : saved ? 'Received ' + date(received) + ' ET' : 'Awaiting Hermes snapshot') :
       (reports.length ? 'Hermes reports · Latest ' + date(reports[0].created_at) + ' ET' : 'Arena reports');
