@@ -18,6 +18,7 @@
   <script defer src="/workspace.js"></script>
   <link rel="stylesheet" href="/meter.css">
   <link rel="stylesheet" href="/knox-chat.css">
+  <script defer src="/meter-data.js"></script>
   <script defer src="/meter.js"></script>
   <script defer src="/knox-chat.js"></script>
   <script defer src="/dashboard.js"></script>
@@ -135,6 +136,7 @@
       <div class="section-head">
         <h2 id="meter-title">Meter</h2>
         <div id="meter-tools" hidden>
+          <div class="seg" id="meter-range" role="group" aria-label="Date range"><button data-days="7">7 days</button><button data-days="30">30 days</button><button data-days="0">All loaded</button></div>
           <select aria-label="Usage source" id="meter-source">
             <option value="reports">Arena reports</option>
             <option value="snapshot">Hermes snapshot</option>
@@ -142,17 +144,20 @@
         </div>
       </div>
       <div class="panel">
-        <div id="meter-lock" class="padded"><button data-unlock class="text-btn">Unlock reports to see token usage</button></div>
+        <div id="meter-lock" class="padded"><button data-unlock class="text-btn">Unlock reports to see spending and usage</button></div>
         <div id="meter-body" hidden>
-          <div id="meter-side">
-            <span id="meter-unit">Tokens</span><strong id="meter-total"></strong>
-            <div id="meter-bands" role="group" aria-label="Token type">
-              <button data-band="total">Total</button><button data-band="input">Input</button><button data-band="output">Output</button><button data-band="count">Reports</button>
-            </div>
-            <div id="meter-models" aria-label="Select model"></div>
-            <p id="meter-readout" aria-live="polite"></p>
+          <dl id="meter-stats"></dl>
+          <div id="meter-controls">
+            <div class="seg" id="meter-bands" role="group" aria-label="What the waves measure"></div>
+            <div class="seg" id="meter-by" role="group" aria-label="What each wave is"></div>
           </div>
-          <div id="meter-scroll"><canvas id="meter-waves" aria-label="Tokens per model"></canvas></div>
+          <div id="meter-scroll"><canvas id="meter-waves" tabindex="0" role="img" aria-describedby="meter-readout"></canvas><div id="meter-tip" hidden></div></div>
+          <p id="meter-empty" hidden></p>
+          <div id="meter-lower">
+            <section id="meter-detail" aria-labelledby="meter-picked"><h3 id="meter-picked"></h3><p id="meter-readout" aria-live="polite"></p><div id="meter-runs"></div></section>
+            <section id="meter-decide" aria-labelledby="meter-decide-title"><h3 id="meter-decide-title">Worth a decision</h3><div id="meter-calls"></div></section>
+          </div>
+          <details id="meter-table"><summary>View as a table</summary><div></div></details>
           <p id="meter-settings"></p>
           <div id="meter-foot"><span id="meter-stamp"></span>
             <button id="meter-import" class="text-btn">Import snapshot</button>

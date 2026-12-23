@@ -438,7 +438,7 @@
       if (older) showMore = true;
       else lastSync = new Date();
       loaded = true;
-      window.ArenaMeter.reports(rows);
+      window.ArenaMeter.reports(rows,row => openRow(row));
       error = storage.write(keyNames[0],key) ? '' : 'Browser storage unavailable. Your key will only work for this session.';
       storage.erase(keyNames[1]);
       $('key').value = '';
