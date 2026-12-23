@@ -29,7 +29,7 @@
     log = $('talk-log'); form = $('talk-form'); input = $('talk-input'); send = $('talk-send'); mic = $('talk-mic'); voice = $('talk-voice'); open = $('talk-open');
     voice.textContent = speaking ? 'Voice on' : 'Voice off';
     mic.textContent = 'Speak';
-    voice.onclick = () => { speaking = !speaking; voice.setAttribute('aria-pressed', speaking); voice.textContent = speaking ? 'Voice on' : 'Voice off'; localStorage.setItem('knox-voice', speaking ? 'on' : 'off'); if (!speaking && canSpeak) speechSynthesis.cancel(); };
+    voice.onclick = () => { speaking = !speaking; voice.setAttribute('aria-pressed', speaking); voice.textContent = speaking ? 'Voice on' : 'Voice off'; localStorage.setItem('knox-voice', speaking ? 'on' : 'off'); if (!speaking) stop(); };
     $('talk-close').onclick = () => toggle(false);
     open.onclick = () => toggle(!panel.classList.contains('open'));
     form.onsubmit = e => { e.preventDefault(); ask(input.value); };
@@ -60,9 +60,32 @@
   function say(who, text, aloud = who === 'knox') {
     add(who, text);
     if (who === 'knox') transcript.push({ role: 'knox', text });
-    if (aloud && speaking && canSpeak) {
-      speechSynthesis.cancel();
-      speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'en-US', rate: 1.02 }));
+    if (aloud && speaking) speak(text);
+  }
+
+  // Knox's own voice comes from the server. If that is not set up or fails, the browser's voice reads it instead.
+  let audio = null, url = null;
+  function stop() {
+    if (audio) { audio.pause(); audio = null; }
+    if (url) { URL.revokeObjectURL(url); url = null; }
+    if (canSpeak) speechSynthesis.cancel();
+  }
+  async function speak(text) {
+    stop();
+    try {
+      const res = await fetch('/api/knox/speak', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-arena-key': key() },
+        body: JSON.stringify({ text })
+      });
+      if (!res.ok) throw new Error('voice ' + res.status);
+      url = URL.createObjectURL(await res.blob());
+      audio = new Audio(url);
+      audio.onended = stop;
+      await audio.play();
+    } catch {
+      stop();
+      if (canSpeak) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'en-US', rate: 1.02 }));
     }
   }
 
