@@ -45,6 +45,15 @@ def setting(name):
     return ""
 
 
+def arena_key():
+    """Same file the existing Hermes reports read: ~/.hermes/arena-key."""
+    try:
+        with open(os.path.join(os.path.expanduser("~"), ".hermes", "arena-key"), encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return setting("ARENA_ACCESS_KEY")
+
+
 def fetch(url, headers=None):
     request = urllib.request.Request(url, headers={"User-Agent": "hermes-watch", **(headers or {})})
     with urllib.request.urlopen(request, timeout=30) as response:
@@ -152,11 +161,11 @@ def main():
     print(status + "\n" + "\n".join(found))
     if "--dry-run" in sys.argv:
         return
-    key = setting("ARENA_ACCESS_KEY")
+    key = arena_key()
     if not key:
-        sys.exit("ARENA_ACCESS_KEY is not set, so nothing was posted to the Arena.")
+        sys.exit("No Arena key found in ~/.hermes/arena-key, so nothing was posted to the Arena.")
     request = urllib.request.Request(ARENA + "/api/activity/report", data=json.dumps(report).encode(),
-                                     headers={"Content-Type": "application/json", "X-Arena-Key": key})
+                                     headers={"Content-Type": "application/json", "x-arena-key": key})
     with urllib.request.urlopen(request, timeout=30) as response:
         print("Posted to the Arena: HTTP {}".format(response.status))
 
