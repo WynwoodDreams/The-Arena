@@ -324,6 +324,7 @@
 
   function updateFloor() {
     window.HermesFloor?.update(rows,loaded,row=>openRow(row,true),drawChanges);
+    window.KnoxChat?.sync(rows,loaded);
   }
 
   function openJob(id) {

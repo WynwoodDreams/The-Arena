@@ -1,0 +1,22 @@
+/* Talk to Knox: a drawer over the page, closed until asked for. */
+#talk-open{margin-left:12px}
+.talk{position:fixed;right:clamp(12px,2.5vw,28px);bottom:clamp(12px,2.5vw,28px);z-index:50;width:min(400px,calc(100vw - 24px));max-height:min(560px,70svh);display:flex;flex-direction:column;background:#0b0e11;border:1px solid #333f47;border-radius:4px;box-shadow:0 18px 48px #000c}
+.talk[hidden]{display:none}
+.talk-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid #262c33}
+.talk-head strong{display:block;font-size:15px}
+.talk-head span{font-size:12px;color:var(--muted)}
+.talk-tools{display:flex;gap:6px}
+.talk-tools .icon-btn{width:auto;padding:0 10px;font-size:12px;white-space:nowrap}
+.talk-log{list-style:none;margin:0;padding:12px 14px;flex:1;min-height:180px;overflow:auto;display:grid;gap:10px;align-content:start}
+.talk-log li{display:grid;gap:2px}
+.talk-log b{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.talk-log .knox b{color:#ffac4d}
+.talk-log p{margin:0;font-size:14px;line-height:1.5;color:var(--ink)}
+.talk-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:10px 12px;border-top:1px solid #262c33}
+.talk-form input{min-width:0;background:#07090b;color:var(--ink);border:1px solid #333f47;border-radius:3px;padding:9px 10px;font:inherit;font-size:14px}
+.talk-form input:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.talk-form #talk-mic{width:auto;padding:0 10px;font-size:12px}
+.talk-form #talk-mic[aria-pressed=true]{color:var(--cyan);border-color:var(--cyan)}
+.talk-form button:disabled{opacity:.5}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:780px){.talk{right:8px;left:8px;width:auto;bottom:8px}}

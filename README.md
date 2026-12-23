@@ -125,3 +125,10 @@ Completion tracking uses the existing n8n instance's public API. Set `N8N_API_KE
 Enable saving successful and failed production execution data in n8n workflow settings. Arena sends a unique `arenaRequestId` in the webhook body and matches that ID in saved execution data; workflows need no new response nodes. Runs submitted before this update cannot be matched. Polling examines the newest 100 saved executions, every 10 seconds while the page is visible. A missing/pruned execution remains Started; API errors do not imply a failed workflow.
 
 The Arena shows only whether the run Completed or Failed and when it finished. Workflow output is not displayed; open n8n Executions to see the data a run produced.
+
+### Talk to Knox
+
+**Talk to Knox** opens a drawer over the page. You can type or speak (Chrome, Edge and Safari offer speech input; the browser sends the audio to its speech service to transcribe it). Replies are read aloud, and the voice button turns that off. Knox answers only from the reports loaded in your browser; he cannot approve, deploy, run a job or change code, and he says so when a question is outside the reports. When a new report arrives, he announces it from the report's own text, with no model call.
+
+`api/knox/chat.js` is the only server part. It needs `ARENA_ACCESS_KEY` (the same key as the reports) and `ANTHROPIC_API_KEY` set on the server. It calls Claude Haiku 5.5 with the reports the page sends, at most 60, and no other data. Without `ANTHROPIC_API_KEY` the route answers 503 and the page shows that Knox is not set up yet. `lib/knox-chat.js` holds the limits on message and report size, and the instructions Knox is given.
+
