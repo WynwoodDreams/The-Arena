@@ -66,7 +66,7 @@ test("current Hermes ingestion still accepts a minimal empty Supabase response",
   };
   await report(req,res);
   assert.equal(res.code,201);
-  assert.deepEqual(res.body,{success:true});
+  assert.deepEqual(res.body,{success:true,missing:["model","tokenUsage","cost"]});
 });
 
 const meter = require('../api/activity/meter');
@@ -84,7 +84,9 @@ test('Meter protects aggregates and stores only supported settings, outside job 
       assert.equal(query.get('limit'), '1');
       return Response.json([record]);
     }
-    assert.equal(query.get('agent'), 'neq.arena-meter-v1');
+    if (query.get('agent') === 'eq.arena-talk-v1') return Response.json([{id:'c1',token_usage:900,cost:0.0001}]);
+    if (query.get('agent') === 'eq.arena-usage-v1') return Response.json([{id:'u1',token_usage:5,task:'{"id":"cron_a","title":"Infra"}'},{id:'u2',task:'broken'}]);
+    assert.equal(query.get('agent'), 'not.in.(arena-meter-v1,arena-talk-v1,arena-usage-v1)');
     return Response.json([]);
   };
   await meter({...req, headers:{}},res);
@@ -97,6 +99,8 @@ test('Meter protects aggregates and stores only supported settings, outside job 
   assert.equal(record.token_usage,0);
   await meter(req,res);
   assert.deepEqual(res.body.snapshot, {models,settings:{'model.max_tokens':2048}});
+  assert.equal(res.body.chats[0].token_usage,900);
+  assert.deepEqual(res.body.sessions, [{id:'cron_a',token_usage:5,title:'Infra'}]);
   await list(req,res);
   assert.deepEqual(res.body.activities,[]);
 });
@@ -109,8 +113,14 @@ test('invalid snapshots and reserved report names never reach storage', async ()
     await meter({...req,body:{models}},res);
     assert.equal(res.code,400);
   }
-  await report({...req,body:{agent:'arena-meter-v1',status:'test',executionTimeMs:0,tokenUsage:1,cost:0}},res);
-  assert.equal(res.code,400);
+  for (const sessions of [[], [{id:'a b'}], [{id:'a',tokens:-1,cost:0,start:'2026-12-23',end:'2026-12-23'}], [{id:'a',tokens:1,cost:0,start:'2026-12-23',end:'2026-12-22'}]]) {
+    await meter({...req,body:{sessions}},res);
+    assert.equal(res.code,400);
+  }
+  for (const agent of ['arena-meter-v1','arena-talk-v1','arena-usage-v1']) {
+    await report({...req,body:{agent,status:'test',executionTimeMs:0,tokenUsage:1,cost:0}},res);
+    assert.equal(res.code,400);
+  }
 });
 
 test('snapshot writes work on the original activity schema without run_id', async () => {
@@ -125,4 +135,27 @@ test('snapshot writes work on the original activity schema without run_id', asyn
   await meter({...req,method:'POST',body:{models:[['demo',1,2,3]]}},res);
   assert.equal(res.code,201);
   assert.equal(calls,2);
+});
+
+test('a report is told what it lacks, and a script can say it used no AI', async () => {
+  const {req,res} = mock();
+  let record;
+  global.fetch = async (_, options) => { [record] = JSON.parse(options.body); return new Response(null,{status:201}); };
+  const send = body => report({...req,method:'POST',body:{agent:'Hermes',status:'Check',executionTimeMs:900,tokenUsage:0,cost:0,...body}},res);
+  await send({});
+  assert.deepEqual([res.code,res.body.missing,record.model],[201,['model','tokenUsage','cost'],null]);
+  await send({model:'None'});
+  assert.deepEqual([res.body.missing,record.model],[[],'none']);
+  await send({model:'openai/gpt-oss-20b',tokenUsage:50,executionTimeMs:0});
+  assert.deepEqual(res.body.missing,['cost','executionTimeMs']);
+});
+
+test('finished sessions are stored together, without anything beyond their figures', async () => {
+  const {req,res} = mock();
+  let records;
+  global.fetch = async (_, options) => { records = JSON.parse(options.body); return new Response(null,{status:201}); };
+  const s = {id:'cron_a_1',title:'Infra',model:'m',start:'2026-12-23T11:00:00Z',end:'2026-12-23T11:00:30Z',tokens:10,cost:0.01,included:false,prompt:'private'};
+  await meter({...req,method:'POST',body:{sessions:[s,{...s,id:'cron_a_2'}]}},res);
+  assert.deepEqual([res.code,records.length,records[0].execution_time_ms,records[0].token_usage],[201,2,30000,10]);
+  assert.doesNotMatch(JSON.stringify(records),/private/);
 });

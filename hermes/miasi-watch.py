@@ -157,7 +157,7 @@ def main():
         sys.exit("Name this file miasi-freshness.py, miasi-grants.py or miasi-builds.py.")
     status, found = check(datetime.date.today())
     report = {"agent": "Hermes", "status": status, "task": " | ".join(found),
-              "executionTimeMs": round((time.monotonic() - started) * 1000), "tokenUsage": 0, "cost": 0}
+              "executionTimeMs": round((time.monotonic() - started) * 1000), "model": "none", "tokenUsage": 0, "cost": 0}
     print(status + "\n" + "\n".join(found))
     if "--dry-run" in sys.argv:
         return

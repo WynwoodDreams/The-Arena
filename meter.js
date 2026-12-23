@@ -16,12 +16,12 @@
   // has: how many runs reported this figure. Without any, the wave says so instead of showing zero.
   const measures = {
     cost: { label: 'Cost', show: money, has: 'priced' }, tokens: { label: 'Tokens', show: number, has: 'counted' },
-    count: { label: 'Reports', show: number, has: 'count' }, flagged: { label: 'Problems', show: number, has: 'count' }, ms: { label: 'Run time', show: time, has: 'timed' }
+    count: { label: 'Runs', show: number, has: 'count' }, flagged: { label: 'Problems', show: number, has: 'count' }, ms: { label: 'Run time', show: time, has: 'timed' }
   };
   const bands = { total: { label: 'Total', show: number }, input: { label: 'Input', show: number }, output: { label: 'Output', show: number } };
   const cuts = { model: 'Model', task: 'Task', day: 'Day', agent: 'Agent' };
   let key = '', version = 0, band = '', by = 'model', days = 30, selected = '', openRow = () => {};
-  let reports = [], saved = null, received = '', preview = null, plotted = [], hover = -1, scope = [];
+  let listed = [], extras = {}, reports = [], saved = null, received = '', preview = null, plotted = [], hover = -1, scope = [];
   let shown = '';
   let userSelected = false, picked = false, grow = 1, growFrom = 0, growFrame = 0;
   // The budget is the operator's own number for this browser. Nothing about usage is stored.
@@ -72,7 +72,7 @@
   const isSnapshot = () => source.value === 'snapshot';
   const label = row => by === 'day' && !isSnapshot() ? day(row.key) : row.key;
   const measure = () => (isSnapshot() ? bands : measures)[band];
-  const known = row => isSnapshot() || row[measure().has] > 0 || !row.count;
+  const known = row => isSnapshot() || row[measure().has] > 0 || (band !== 'ms' && row.free === row.count);
   const figure = row => known(row) ? measure().show(row[band]) : 'Not reported';
 
   const left = 24;
@@ -133,10 +133,11 @@
     if (!row) { el('readout').textContent = ''; return paint(); }
     el('readout').textContent = isSnapshot() ?
       `${plural(row.count, 'session')}, ${number(row.input)} input and ${number(row.output)} output tokens` :
-      [plural(row.count, 'report'), row.priced ? money(row.cost) + ' reported' : 'no cost reported', row.counted ? number(row.tokens) + ' tokens' : 'no tokens reported',
+      [plural(row.count, 'run'), ...(row.free === row.count ? ['no AI used'] : [row.priced ? money(row.cost) + ' reported' : 'no cost reported', row.counted ? number(row.tokens) + ' tokens' : 'no tokens reported']),
         ...(row.timed ? [time(row.ms / row.timed) + ' average run'] : []), plural(row.flagged, 'problem')].join(', ');
     if (!isSnapshot()) for (const r of row.rows.slice(0, 4)) {
-      const button = make('button', undefined, { type: 'button', onclick: () => openRow(r) });
+      // A chat or a session without a report has nothing further to open.
+      const button = r.extra ? make('div') : make('button', undefined, { type: 'button', onclick: () => openRow(r.original || r) });
       const cost = Number(r.cost) > 0 ? money(Number(r.cost)) : r.token_usage > 0 ? number(r.token_usage) + ' tokens' : '';
       button.append(make('span', D.taskOf(r)), make('small', date(r.created_at) + (cost ? ', ' + cost : '')), make('em', D.flagged(r) ? 'Problem' : ''));
       el('runs').append(button);
@@ -166,7 +167,7 @@
     }
     const s = D.summarize(rows), m = D.month(reports, Date.now());
     const of = n => `From ${n} of ${plural(s.ai, 'AI run')}`;
-    stat('Cost', s.priced ? money(s.cost) : 'Not reported', s.ai ? of(s.priced) : 'No AI runs in this range');
+    stat('Cost', s.priced || !s.ai ? money(s.cost) : 'Not reported', s.ai ? of(s.priced) : 'No AI runs in this range');
     const edit = make('button', budget ? 'Change budget' : 'Set a budget', { type: 'button', className: 'text-btn' });
     edit.onclick = () => {
       const form = make('form'), input = make('input', undefined, { type: 'number', min: '0', step: 'any', value: budget || '', inputMode: 'decimal' });
@@ -180,9 +181,9 @@
       edit.replaceWith(form); input.focus();
     };
     stat('This month', m.priced ? money(m.cost) : 'Not reported', (m.priced ? 'On pace for ' + money(m.projected) : 'No cost to project yet') + (budget ? `, budget ${money(budget)}` : ''), edit);
-    stat('Tokens', s.counted ? number(s.tokens) : 'Not reported', s.ai ? of(s.counted) : 'No AI runs in this range');
-    stat('Reports', number(s.count), `${s.ai} used AI`);
-    stat('Problems', number(s.flagged), s.count ? Math.round(s.flagged / s.count * 100) + '% of reports' : '');
+    stat('Tokens', s.counted || !s.ai ? number(s.tokens) : 'Not reported', s.ai ? of(s.counted) : 'No AI runs in this range');
+    stat('Runs', number(s.count), `${s.ai} used AI`);
+    stat('Problems', number(s.flagged), s.count ? Math.round(s.flagged / s.count * 100) + '% of runs' : '');
     stat('Average run', s.timed ? time(s.ms / s.timed) : 'Not reported', s.timed ? `${time(s.ms)} in total` : 'No run times sent');
   }
 
@@ -210,7 +211,7 @@
 
   function drawTable() {
     const columns = isSnapshot() ? [['Sessions', r => number(r.count)], ['Input', r => number(r.input)], ['Output', r => number(r.output)]] :
-      Object.entries(measures).map(([k, v]) => [v.label, r => r[v.has] || !r.count ? v.show(r[k]) : 'Not reported']);
+      Object.entries(measures).map(([k, v]) => [v.label, r => r[v.has] || (k !== 'ms' && r.free === r.count) ? v.show(r[k]) : 'Not reported']);
     const table = make('table'), head = table.createTHead().insertRow(), body = table.createTBody();
     for (const name of [isSnapshot() ? 'Model' : cuts[by], ...columns.map(c => c[0])]) head.append(make('th', name, { scope: 'col' }));
     for (const row of plotted) {
@@ -258,7 +259,7 @@
     const oldest = rows.at(-1);
     el('stamp').textContent = snapshotMode ?
       (preview ? 'Snapshot preview, not saved' : saved ? 'Received ' + date(received) + ' ET' : 'Awaiting Hermes snapshot') :
-      (oldest ? `Loaded reports from ${date(oldest.created_at)} to ${date(rows[0].created_at)} ET` : 'No reports in this range');
+      (oldest ? `Runs from ${date(oldest.created_at)} to ${date(rows[0].created_at)} ET` : 'No reports in this range');
     const rules = Object.entries(snapshotMode && snapshot ? snapshot.settings : {}).map(([k,v]) => k + ' = ' + v);
     el('settings').textContent = rules.length ? 'Guardrails: ' + rules.join(', ') : '';
     const empty = !plotted.length;
@@ -284,7 +285,7 @@
     const i = at(event), row = plotted[i], tip = el('tip');
     tip.hidden = !row;
     if (!row) return canvas.onpointerleave();
-    tip.replaceChildren(make('strong', figure(row)), make('span', label(row)), make('span', isSnapshot() ? plural(row.count, 'session') : `${plural(row.count, 'report')}, ${plural(row.flagged, 'problem')}`));
+    tip.replaceChildren(make('strong', figure(row)), make('span', label(row)), make('span', isSnapshot() ? plural(row.count, 'session') : `${plural(row.count, 'run')}, ${plural(row.flagged, 'problem')}`));
     const box = el('scroll');
     tip.style.left = Math.max(box.scrollLeft + 8, Math.min(event.offsetX + 16, box.scrollLeft + box.clientWidth - tip.offsetWidth - 8)) + 'px';
     if (i !== hover) { hover = i; paint(); }
@@ -334,6 +335,8 @@
       if (request !== version) return;
       saved = data.snapshot;
       received = data.received;
+      extras = { sessions: data.sessions, chats: data.chats };
+      reports = D.attach(listed, extras);
       if (saved && !userSelected) source.value = 'snapshot';
       render();
     } catch {
@@ -363,7 +366,8 @@
     refresh,
     reports(rows, open) {
       openRow = open;
-      reports = D.mine(rows);
+      listed = D.mine(rows);
+      reports = D.attach(listed, extras);
       render();
       if (focusMeter) {
         focusMeter = false;
@@ -374,7 +378,8 @@
       version++;
       key = selected = received = '';
       saved = preview = null;
-      reports = plotted = scope = [];
+      listed = reports = plotted = scope = [];
+      extras = {};
       userSelected = picked = false; shown = '';
       band = ''; by = 'model'; days = 30;
       source.value = 'reports';
