@@ -1,18 +1,7 @@
-// The office floor, drawn in one isometric projection. World units run along the two floor edges:
-// x goes down to the right, y goes down to the left, z goes up. Everything local to this SVG.
+// Hermes' floor. Five stations stand three hours apart, so the floor is also the timeline of his day.
+// All drawings are local to this SVG. One unit of width is the same at every station: 200 units = 3 hours.
 (function () {
   'use strict';
-  const W = 1120, H = 694, KX = 40.5, KY = 20.7, KZ = 42, SIZE = 13;
-  const at = (x,y,z=0) => [W/2 + (x-y)*KX, 112 + (x+y)*KY - z*KZ];
-  const d = (points,open) => 'M' + points.map(p => at(...p).map(n => n.toFixed(1)).join(' ')).join('L') + (open ? '' : 'Z');
-  const shape = (points,attrs) => `<path d="${d(points)}" ${attrs}/>`;
-  // Upright panels: one faces down-right (its plane is a fixed x), the other faces down-left (a fixed y).
-  const onX = (x,y0,y1,z0,z1,attrs) => shape([[x,y0,z0],[x,y1,z0],[x,y1,z1],[x,y0,z1]],attrs);
-  const onY = (y,x0,x1,z0,z1,attrs) => shape([[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]],attrs);
-  const onZ = (z,x0,x1,y0,y1,attrs) => shape([[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]],attrs);
-  const box = (x,y,z,w,l,h,[top,left,right] = ['#33404a','#1b242b','#11181d'],edge = '#4b5a65') => `<g stroke="${edge}" stroke-width=".9" stroke-linejoin="round">
-    ${onY(y+l,x,x+w,z,z+h,`fill="${left}"`)}${onX(x+w,y,y+l,z,z+h,`fill="${right}"`)}${onZ(z+h,x,x+w,y,y+l,`fill="${top}"`)}</g>`;
-
   const defs = `
     <linearGradient id="shell" x2=".4" y2="1">
       <stop stop-color="#fffcf3"/><stop offset=".6" stop-color="#e4e2da"/><stop offset="1" stop-color="#8e9ca6"/>
@@ -23,9 +12,22 @@
     <linearGradient id="steel" x2=".3" y2="1">
       <stop stop-color="#3d4b56"/><stop offset=".1" stop-color="#222c34"/><stop offset="1" stop-color="#0c1115"/>
     </linearGradient>
+    <linearGradient id="wall" x2="0" y2="1">
+      <stop stop-color="#05080a" stop-opacity=".72"/><stop offset=".55" stop-color="#070b0e" stop-opacity=".95"/><stop offset="1" stop-color="#0c1216"/>
+    </linearGradient>
+    <linearGradient id="ground" x2="0" y2="1">
+      <stop stop-color="#1a242b"/><stop offset=".3" stop-color="#10171c"/><stop offset="1" stop-color="#080b0d"/>
+    </linearGradient>
+    <linearGradient id="day" gradientUnits="userSpaceOnUse" x1="0" x2="1200">
+      <stop stop-color="#00e5e9"/><stop offset=".45" stop-color="#00e5e9"/><stop offset=".72" stop-color="#ff951b"/><stop offset=".95" stop-color="#ff3524"/>
+    </linearGradient>
+    <linearGradient id="lamp" x2="0" y2="1">
+      <stop stop-color="#8ff8ff" stop-opacity=".3"/><stop offset="1" stop-color="#00d9e6" stop-opacity="0"/>
+    </linearGradient>
     <radialGradient id="aura">
       <stop stop-color="#00e7ff" stop-opacity=".45"/><stop offset="1" stop-color="#00ccff" stop-opacity="0"/>
     </radialGradient>
+    <clipPath id="press-mouth"><path d="M-60 0H60V93H-60Z"/></clipPath>
     <g id="racing">
       <path stroke="#04dbed" stroke-width="3" d="M0 0h22"/>
       <path stroke="#ff991c" stroke-width="3" d="M0 4h22"/>
@@ -41,146 +43,119 @@
       <path d="M1 0l3 4m-6-2 3 4" stroke="#546670"/>
     </g>`;
 
-  const range = n => [...Array(n).keys()];
-
-  /* ---------- Where agents can walk ---------- */
-  // Each station has a spot for two agents. Bays line the front right edge, one per agent.
-  const nodes = {
-    infra:[3.6,9.6], infra2:[3.6,10.7], web:[3.6,5.9], web2:[3.6,7], proposal:[6.4,3.5], proposal2:[7.5,3.5],
-    daily:[10.7,4.7], daily2:[11.8,4.7], code:[8.1,9.8], code2:[9.2,9.8],
-    a:[5.2,5.9], a2:[5.2,7], b:[5.2,9.6], b2:[5.2,10.7], c:[6.4,5.9], c2:[7.5,5.9], d:[10.7,5.9], d2:[11.8,5.9],
-    e:[10.7,7.6], e2:[10.7,9.8], f:[10.7,11.2], g:[5.2,11.2], h:[8.1,11.2], h2:[9.2,11.2], bay1:[12,7.6], bay2:[12,9.8]
-  };
-  // [from, to, the station this stretch belongs to]. Each spot has its own way in, so nobody walks through a colleague.
-  const edges = [['a','web','web'],['a2','web2','web'],['b','infra','infra'],['b2','infra2','infra'],['c','proposal','proposal'],
-    ['c2','proposal2','proposal'],['d','daily','daily'],['d2','daily2','daily'],['h','code','code'],['h2','code2','code'],
-    ['a','a2'],['a2','b'],['b','b2'],['b2','g'],['g','h'],['h','h2'],['h2','f'],['f','e2'],['e2','e'],['e','d'],['d','d2'],
-    ['a','c'],['c','c2'],['c2','d'],['e','bay1'],['e2','bay2']];
-
-  /* ---------- Stations ---------- */
   // Every .slot is one line of the report at that station. workspace.js colors as many as the report has.
-  const pad = (x0,x1,y0,y1) => box(x0,y0,0,x1-x0,y1-y0,.13,['#1a2228','#10161a','#0c1114'],'#33404a') +
-    onZ(.14,x0+.16,x1-.16,y0+.16,y1-.16,'class="pad-edge" fill="none" stroke-width="2.2"') +
-    onZ(.14,x0+.3,x1-.3,y0+.3,y1-.3,'class="pad-pool" fill="#00d9e6"');
-  const rack = y => box(1,y,.13,1.25,.84,2.95) + onX(2.26,y+.08,y+.76,.3,2.95,'fill="#05080a"') +
-    range(9).map(u => `<path d="${d([[2.27,y+.15,.5+u*.27],[2.27,y+.5,.5+u*.27]],true)}" stroke="#2c3942" stroke-width="2"/><path d="${d([[2.27,y+.6,.5+u*.27],[2.27,y+.67,.5+u*.27]],true)}" stroke="#2c3942" stroke-width="3"/>`).join('');
-  const bar = (points,width) => `<path d="${d(points,true)}" class="line" fill="none" stroke-width="${width}" stroke-linecap="round"/>`;
-  const line = (points,width,extra='') => `<path d="${d(points,true)}" class="line type" pathLength="1" fill="none" stroke-width="${width}" ${extra}/>`;
-  const screen = (face,plane,a0,a1,z0,z1) => face(plane,a0,a1,z0,z1,'fill="#05090c" stroke="#52626d" stroke-width="2" stroke-linejoin="round"');
-  const bulbAt = at(6.4,1.95,1.02);
-  const dish = at(1,4.35,3.2);
-  const racks = [8.15,9.18,10.21];
+  const range = n => [...Array(n).keys()];
   const stations = [
-    { id:'infra', depth:11.4, label:[1.6,10.2,4.35], side:-1, art: pad(.6,4.2,7.8,11.4) + racks.map(rack).join('') +
-      // Coolant line and its reservoir.
-      `<path d="${d([[2.7,8.3,.15],[3.3,8.3,.15]],true)}" stroke="#48565f" stroke-width="7" stroke-linecap="round"/><path d="${d([[2.7,8.3,.17],[3.3,8.3,.17]],true)}" class="pipe" stroke-width="2.5" stroke-linecap="round"/>` +
-      range(9).map(i => { const y = racks[i%3], z = .5 + [7,3,5,4,6,2,1,0,7][i]*.27; return `<g class="slot">${onX(2.28,y+.08,y+.76,z-.11,z+.13,'class="fill" opacity=".3"')}${bar([[2.28,y+.15,z],[2.28,y+.5,z]],2.4)}${bar([[2.28,y+.61,z],[2.28,y+.66,z]],3)}</g>`; }).join('') },
-    { id:'web', depth:7.2, label:[1.2,6.6,4.6], side:-1, art: pad(.6,4.2,3.9,7.5) +
-      `<path d="M${dish[0]} ${dish[1]+78}V${dish[1]}" stroke="#52626d" stroke-width="5"/><g transform="translate(${dish[0]} ${dish[1]-14}) rotate(-28)"><ellipse rx="30" ry="21" fill="#2b3740" stroke="#7d909c" stroke-width="2"/><ellipse rx="22" ry="14" fill="#1a2329"/><path d="M0 0L13-23" stroke="#93a4ae" stroke-width="2.5"/><circle cx="13" cy="-24" r="3.5" class="beacon"/></g>` +
-      box(1,4.3,.13,.16,2.9,.7) + screen(onX,1.2,4.3,7.2,1.05,3.15) +
-      range(12).map(i => { const y0 = 7.12 - (i%4)*.7, y1 = y0 - .64, z1 = 3.07 - Math.floor(i/4)*.67, z0 = z1 - .6; return onX(1.21,y0,y1,z0,z1,'fill="#0e161b"') +
-        `<g class="slot">${onX(1.22,y0,y1,z0,z1,'class="fill" opacity=".2"')}${onX(1.22,y0,y1,z1-.12,z1,'class="fill" opacity=".9"')}${bar([[1.23,y0-.1,z1-.27],[1.23,y1+.12,z1-.27]],1.6)}${bar([[1.23,y0-.1,z1-.42],[1.23,y1+.28,z1-.42]],1.6)}</g>`; }).join('') +
-      box(1.75,4.4,.13,.75,2.7,.6,['#8b979e','#46525b','#2c363d'],'#a5b1b8') +
-      onZ(.75,1.95,2.35,5.2,6.3,'fill="#0b1216"') + onZ(.76,2,2.3,5.28,6.22,'class="keys" fill="none" stroke-width="1.6"') },
-    { id:'code', depth:16.3, label:[8.35,7.5,3.4], side:1, art: pad(6.2,10,7.1,10.6) +
-      box(6.6,7.6,.13,.22,1,.7) + box(9.35,7.6,.13,.22,1,.7) + box(6.5,7.5,.83,3.2,1.2,.1,['#8b979e','#46525b','#2c363d'],'#a5b1b8') +
-      box(7.9,7.75,.93,.4,.25,.2) + screen(onY,7.9,7.1,9.1,1.1,2.55) +
-      `<g class="glyph" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${d([[7.42,7.91,2.38],[7.25,7.91,2.24],[7.42,7.91,2.1]],true)}"/><path d="${d([[7.8,7.91,2.38],[7.97,7.91,2.24],[7.8,7.91,2.1]],true)}"/><path d="${d([[7.67,7.91,2.42],[7.55,7.91,2.06]],true)}"/></g>
-      <path class="caret" d="${d([[8.55,7.91,2.24],[8.85,7.91,2.24]],true)}" stroke-width="3"/>` +
-      range(5).map(i => { const x1 = 7.25 + [1.1,.8,1.4,.65,.95][i], z = 1.88 - i*.16, p = [[7.25,7.91,z],[x1,7.91,z]]; return `<path d="${d(p,true)}" stroke="#16242a" stroke-width="3"/><g class="slot">${line(p,3)}</g>`; }).join('') +
-      onY(8.05,6.55,7.02,1.15,2.1,'class="holo"') + onY(8.05,9.18,9.62,1.15,2.1,'class="holo"') +
-      onZ(.94,7.5,8.7,8.25,8.55,'fill="#0b1216"') + onZ(.95,7.58,8.62,8.3,8.5,'class="keys" fill="none" stroke-width="1.6"') },
-    { id:'proposal', depth:8.3, label:[7.6,1.3,3.9], side:1, art: pad(4.6,8.2,.6,4.1) +
-      // Work in progress: the pad is marked off with hazard stripes.
-      `<g class="hazard" stroke-width="9" fill="none" stroke-dasharray="11 9">${`<path d="${d([[4.76,.76,.15],[8.04,.76,.15],[8.04,3.94,.15],[4.76,3.94,.15]])}"/>`}</g>` +
-      box(5.5,1.05,.13,1.8,1.8,.42) + box(5.85,1.4,.55,1.1,1.1,.42,['#46545f','#232e36','#161e23']) +
-      range(3).map(i => `<g class="slot">${bar([[5.7,2.86,.25+i*.1],[5.7+[1.2,.8,1][i],2.86,.25+i*.1]],2.4)}</g>`).join('') +
-      `<g transform="translate(${bulbAt[0]} ${bulbAt[1]-104}) scale(1.12)"><ellipse class="bulb-glow" cy="58" rx="64" ry="58"/>
-       <g class="bulb" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M-11 84c0-10-15-14-15-31a26 26 0 0 1 52 0c0 17-15 21-15 31Z" class="bulb-glass"/><path d="M-10 90H10M-8 96H8"/><path d="M0 83V62m-10-8 10 9 10-9" class="filament"/></g></g>` +
-      [[7.55,1.2],[7.85,1.75]].map(([x,y]) => { const [cx,cy] = at(x,y,.13); return `<g transform="translate(${cx} ${cy})"><path d="M-9 0V-34a9 4.5 0 0 1 18 0V0a9 4.5 0 0 1-18 0Z" fill="#161e23" stroke="#52626d"/><path d="M-5.5-3V-29a5.5 2.5 0 0 1 11 0V-3a5.5 2.5 0 0 1-11 0Z" class="cell"/></g>`; }).join('') },
-    { id:'daily', depth:13.4, label:[12.7,3,3.5], side:1, art: pad(8.9,12.5,1.6,5.2) +
-      box(11.2,2,.13,1,1,1,['#3a4650','#202a31','#141b20']) + box(11.2,2,1.13,1,1,.09,['#dfe5e4','#9fb0b5','#7d8f95'],'#5d6b72') + box(11.25,2.05,1.22,.9,.9,.07,['#f1f4f3','#9fb0b5','#7d8f95'],'#5d6b72') +
-      `<g class="sheet">${onY(2.75,9.75,10.75,1.2,2.75,'fill="#dfe5e4" stroke="#7d8f95"')}<path d="${d([[9.88,2.76,2.58],[10.3,2.76,2.58]],true)}" stroke="#0b1114" stroke-width="3.5"/>
-       ${range(6).map(i => `<g class="slot ink">${bar([[9.88,2.76,2.4-i*.16],[9.88+[.72,.56,.75,.45,.68,.4][i],2.76,2.4-i*.16]],2.4)}</g>`).join('')}</g>` +
-      box(9.4,2.85,.13,1.65,.95,1.2,['#46545f','#26313a','#161e23']) + `<path d="${d([[9.62,3.05,1.34],[10.85,3.05,1.34]],true)}" stroke="#030506" stroke-width="5" stroke-linecap="round"/>` +
-      onY(3.81,9.55,10.1,.75,1.15,'fill="#061317" stroke="#52626d"') + `<path d="${d([[9.63,3.82,.95],[9.98,3.82,.95]],true)}" class="glyph" stroke-width="2.5"/>` +
-      range(3).map(i => `<path d="${d([[10.3,3.82,1.12-i*.13],[10.85,3.82,1.12-i*.13]],true)}" stroke="${['#04dbed','#ff991c','#fa4225'][i]}" stroke-width="3"/>`).join('') }
+    // Infrastructure: three racks. A result lights one unit.
+    `${range(3).map(r => `<g transform="translate(${-37 + r*37} 0)">
+        <rect x="-17" y="34" width="34" height="107" rx="2.5" fill="url(#steel)" stroke="#46545f" stroke-width="1.2"/>
+        <rect x="-13.5" y="39" width="27" height="94" fill="#05080a"/>
+        ${range(8).map(u => `<path d="M-11 ${48.5+u*11.6}h13" stroke="#33414b" stroke-width="1.5"/><path d="M8 ${48.5+u*11.6}h2.5" stroke="#33414b" stroke-width="2.5"/>`).join('')}
+      </g>`).join('')}
+     ${range(9).map(i => `<g class="slot" transform="translate(${-37 + (i%3)*37} ${44 + [12,35,0,46,23,58,69,81,46][i]})">
+        <rect x="-13.5" y="-1" width="27" height="10.5" rx="1" class="fill" opacity=".24"/><path d="M-11 4.5h13" class="line" stroke-width="1.8"/><path d="M8 4.5h2.5" class="line" stroke-width="3"/></g>`).join('')}`,
+    // Websites: a wall of browser windows. One window per site.
+    `<path d="M-30 141l5-26h50l5 26Z" fill="url(#steel)"/><path d="M-44 141h88" stroke="#46545f" stroke-width="2"/>
+     <rect x="-61" y="32" width="122" height="87" rx="4" fill="#070b0e" stroke="#46545f" stroke-width="1.5"/>
+     ${range(12).map(i => { const x = -55 + (i%4)*28, y = 38 + Math.floor(i/4)*26; return `
+       <path d="M${x} ${y}h26v23h-26Z" fill="#0c1318"/><path d="M${x} ${y+4.5}h26" stroke="#1f2a32" stroke-width="1"/>
+       <g class="slot"><path d="M${x} ${y}h26v23h-26Z" class="fill" opacity=".2"/><path d="M${x} ${y}h26v4.5h-26Z" class="fill" opacity=".85"/>
+       <path d="M${x+4} ${y+10.5}h18m-18 4.5h12" class="line" stroke-width="1.8" opacity=".9"/></g>`; }).join('')}`,
+    // Code: a terminal. One line per result, typed as he reads it.
+    `<path d="M-66 141l7-13H59l7 13Z" fill="url(#steel)"/>
+     <path d="M-56 40q0-8 8-8h96q8 0 8 8v80q0 8-8 8h-96q-8 0-8-8Z" fill="url(#steel)" stroke="#46545f" stroke-width="1.5"/>
+     <rect x="-49" y="39" width="98" height="77" rx="3" fill="#04090b"/>
+     <g class="glyph" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M-33 47l-7 7 7 7m16-14 7 7-7 7m-5-16-6 18"/></g>
+     ${range(5).map(i => `<path d="M-40 ${73+i*9}h${[52,38,64,30,44][i]}" stroke="#16242a" stroke-width="3.5"/>
+       <g class="slot"><path d="M-40 ${73+i*9}h${[52,38,64,30,44][i]}" class="line type" stroke-width="3.5" pathLength="1"/></g>`).join('')}
+     <path class="caret" d="M22 54h9" stroke-width="3.6"/>
+     <path d="M36 122h12" stroke="#ff951b" stroke-width="2"/>`,
+    // Proposal: one idea on a stand, over the drawing it came from.
+    `<path d="M-52 141l12-30h80l12 30Z" fill="url(#steel)" stroke="#46545f" stroke-width="1.2"/>
+     <path d="M-41 136l8-20h66l8 20Z" fill="#061317"/><path d="M-37 126h74M-13 116l-3 20M13 116l3 20" stroke="#14343b" stroke-width="1"/>
+     ${range(3).map(i => `<g class="slot"><path d="M${-28-i*3} ${120.5+i*5.5}h${[40,52,34][i]}" class="line" stroke-width="2.2"/></g>`).join('')}
+     <g class="bulb" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+       <ellipse class="bulb-glow" cy="60" rx="46" ry="42" stroke="none"/>
+       <path d="M-10 86c0-9-13-12-13-27a23 23 0 0 1 46 0c0 15-13 18-13 27Z" class="bulb-glass"/><path d="M-9 93H9M-6 100H6"/>
+       <path d="M0 85V67m-9-7 9 8 9-8" class="filament"/></g>`,
+    // Daily report: a press. The page rises with one line per section.
+    `<g clip-path="url(#press-mouth)"><g class="sheet">
+       <path d="M-34 32h54l14 14v58h-68Z" fill="#dfe5e4"/><path d="M20 32v14h14Z" fill="#9fb0b5"/>
+       <path d="M-26 42h24" stroke="#0b1114" stroke-width="4"/>
+       ${range(6).map(i => `<g class="slot ink"><path d="M-26 ${53+i*7}h${[46,38,50,30,44,26][i]}" class="line" stroke-width="3"/></g>`).join('')}
+     </g></g>
+     <path d="M-58 92h116l8 12v37H-66v-37Z" fill="url(#steel)" stroke="#46545f" stroke-width="1.5"/>
+     <path d="M-46 94h92" stroke="#020405" stroke-width="5" stroke-linecap="round"/>
+     <circle cx="-49" cy="121" r="8" fill="#0a0f12" stroke="#5b6a74" stroke-width="2"/><g class="roller"><path d="M-49 114v14M-56 121h14" stroke="#5b6a74" stroke-width="2"/></g>
+     <path d="M-30 114h70m-70 8h70m-70 8h44" stroke="#0a0f12" stroke-width="3"/>
+     <use href="#racing" transform="translate(27 124) skewX(-25) scale(.9)"/>`
   ];
+  const bays = stations.map((art,i) => `<g class="station" transform="translate(${300 + 200*i} 0)">
+      <path class="lamp" d="M-22 4H52L104 150H-62Z" fill="url(#lamp)"/>
+      <ellipse class="pool" cx="20" cy="148" rx="92" ry="15" fill="url(#aura)"/>
+      <path d="M-19 4h68" class="lamp-bar" stroke-width="3" stroke-linecap="round"/>
+      <ellipse cx="20" cy="142" rx="72" ry="5" fill="#020405" opacity=".8"/>
+      <g transform="translate(20 0)">${art}</g>
+    </g>`).join('');
 
-  /* ---------- The slab, its glass and its bays ---------- */
-  const glass = points => `<path d="${d(points)}" class="glass"/><path d="${d([points[2],points[3]],true)}" class="glass-rim"/>`;
-  const wallY = (y,x0,x1,h=1.1) => glass([[x0,y,0],[x1,y,0],[x1,y,h],[x0,y,h]]);
-  const wallX = (x,y0,y1,h=1.1) => glass([[x,y0,0],[x,y1,0],[x,y1,h],[x,y0,h]]);
-  const lane = ([a,b,station]) => `<path class="lane ${station || 'spine'}" d="${d([nodes[a],nodes[b]],true)}"/>`;
-  const vent = (x,y) => range(5).map(i => `<path d="${d([[x+i*.22,y],[x+i*.22,y+.9]],true)}" stroke="#0a0e11" stroke-width="3"/>`).join('');
-  const bay = (n,accent) => { const [x,y] = at(...nodes['bay'+n]); return `<g class="bay ${accent ? 'taken' : ''}" style="--accent:${accent || '#52626d'}" transform="translate(${x} ${y})">
-      <ellipse rx="42" ry="21.5" fill="#10171b" stroke="#33404a" stroke-width="2"/><ellipse rx="33" ry="16.5" class="bay-ring"/><ellipse rx="19" ry="9.5" class="bay-core"/></g>`; };
-  const agents = window.Pilot.agents.slice(0,2); // The floor has two bays.
-  const slab = `
-    <path d="${d([[0,SIZE,0],[SIZE,SIZE,0],[SIZE,SIZE,-.75],[0,SIZE,-.75]])}" fill="#0f1519"/><path d="${d([[SIZE,0,0],[SIZE,SIZE,0],[SIZE,SIZE,-.75],[SIZE,0,-.75]])}" fill="#0a0f12"/>
-    <path d="${d([[0,SIZE,-.36],[SIZE,SIZE,-.36],[SIZE,0,-.36]],true)}" fill="none" stroke="#25313a" stroke-width="1.5"/>
-    ${onZ(0,0,SIZE,0,SIZE,'fill="url(#deck-top)" stroke="#43525d" stroke-width="1.6" stroke-linejoin="round"')}
-    <path d="${range(6).map(i => d([[(i+1)*13/7,0],[(i+1)*13/7,SIZE]],true) + d([[0,(i+1)*13/7],[SIZE,(i+1)*13/7]],true)).join('')}" stroke="#0a0e11" stroke-width="1.6"/>
-    ${vent(6.6,11.5)}${vent(11.3,11.4)}
-    ${wallX(0,2.9,SIZE)}${wallY(0,3.4,SIZE)}${wallX(0,0,1.6)}${wallY(0,0,2)}
-    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <g stroke="#0a0e11" stroke-width="11">${edges.map(([a,b]) => `<path d="${d([nodes[a],nodes[b]],true)}"/>`).join('')}</g>
-      ${edges.map(lane).join('')}
-    </g>
-    ${bay(1,agents[0].accent)}${bay(2,agents[1]?.accent)}`;
-
-  /* ---------- An agent ---------- */
-  // The helmet of the photograph: white shell, racing stripes, one cyan slash across a black visor.
-  // The crown band, ear ring and pack carry the agent's own color.
-  const joint = type => i => `<g data-part="${type}${i}">
+  const joint = (type,i) => `<g id="${type}${i}">
     <path class="frame" stroke="#08121d" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
     <path class="upper" stroke="url(#shell)" stroke-width="9" stroke-linecap="round"/>
     <path class="lower" stroke="#d8dddd" stroke-width="9" stroke-linecap="round"/>
-    <use href="#${type === 'arm' ? 'hand' : 'shoe'}"/></g>`;
-  const leg = joint('leg'), arm = joint('arm');
-  const agent = ({ id, name, accent },index) => `<g class="walker" id="${index ? 'walker-' + id : 'walker'}" style="--accent:${accent}">
-    <ellipse data-part="shadow" cy="2" rx="30" ry="11" fill="#02060a" opacity=".7"/>
-    <ellipse cy="2" rx="24" ry="9" class="marker"/>
-    <g data-part="pose">
-      <g opacity=".88">${leg(0)}${arm(0)}</g>
-      ${leg(1)}
-      <g data-part="torso">
-        <g class="front"><rect x="-19" y="-48" width="16" height="22" rx="4" fill="#1d2d3a" stroke="#778e9d" stroke-width="1.5"/><path d="M-18-45v13" class="accent" stroke-width="3"/></g>
+    <use href="#${type === 'arm' ? 'hand' : 'shoe'}"/>
+    </g>`;
+  // The same helmet as the photograph: white shell, racing stripes, one cyan slash across a black visor.
+  const hermes = `<g id="walker">
+    <ellipse id="shadow" cy="2" rx="36" ry="5" fill="#02060a" opacity=".85"/>
+    <ellipse cy="3" rx="22" ry="2" fill="#00cfe8" opacity=".32"/>
+    <g id="pose">
+      <g opacity=".88">${joint('leg',0)}${joint('arm',0)}</g>
+      ${joint('leg',1)}
+      <g id="torso">
+        <rect x="-19" y="-48" width="16" height="22" rx="4" fill="#1d2d3a" stroke="#778e9d" stroke-width="1.5"/>
+        <path d="M-18-45v11" stroke="#ff7531" stroke-width="2"/>
         <rect x="-11" y="-43" width="23" height="20" rx="7" fill="#0c1824"/>
         <path d="M-14-45l5-6h18l7 7-4 14-20 1-6-5Z" fill="url(#shell)" stroke="#09121b" stroke-width="2"/>
-        <g class="front"><path d="M3-44h10l-3 8H4Z" fill="#101c22"/><path d="M6-41h5" stroke="#25f6ed" stroke-width="2.5"/></g>
-        <g class="rear"><rect x="-13" y="-49" width="23" height="24" rx="5" fill="#d5d9d8" stroke="#09121b" stroke-width="2"/><rect x="-8" y="-43" width="13" height="11" rx="2" class="accent-fill"/></g>
-        <g data-part="helmet">
+        <path d="M3-44h10l-3 8H4Z" fill="#101c22"/>
+        <path d="M6-41h5" stroke="#25f6ed" stroke-width="2.5"/>
+        <g id="helmet">
           <path d="M-22-56Q-28-63-24-78Q-20-92-2-93Q18-95 26-83L31-69Q32-58 27-52L18-46Q8-45-4-48Q-14-47-22-56Z" fill="url(#shell)" stroke="#09131e" stroke-width="2.5"/>
-          <path d="M-22-81Q-15-92-2-93Q18-95 26-83L27.500-79Q14-86-2-85Q-13-84-22-78Z" class="accent-fill"/>
-          <g class="front">
-            <use href="#racing" transform="translate(-23 -75) rotate(-7) scale(.8)"/>
-            <path d="M-4-75Q3-81 25-80Q32-79 32-68Q31-58 24-55L6-54Q-5-55-7-66Z" fill="url(#glass)" stroke="#667781" stroke-width="2"/>
-            <path d="M-2-73q5-5 24-5" stroke="#95c8db" stroke-width="1.4" fill="none" opacity=".7"/>
-            <g data-part="eyes"><ellipse cx="17" cy="-66" rx="21" ry="9" fill="url(#aura)"/><path d="M30.500-61.500Q14-62.500 1-71Q13-66.500 30.500-66.500Z" fill="#24f4ff" stroke="#24f4ff" stroke-width="1.2" stroke-linejoin="round"/></g>
-            <path d="M8-50l12-1" stroke="#45596a" stroke-width="2"/>
+          <path d="M-19-80q8-14 32-9" fill="none" stroke="#fff" stroke-width="2"/>
+          <use href="#racing" transform="translate(-23 -76) rotate(-9) scale(.89)"/>
+          <path d="M-4-75Q3-81 25-80Q32-79 32-68Q31-58 24-55L6-54Q-5-55-7-66Z" fill="url(#glass)" stroke="#667781" stroke-width="2"/>
+          <path d="M-2-73q5-5 24-5" stroke="#95c8db" stroke-width="1.4" fill="none" opacity=".7"/>
+          <g id="eyes">
+            <ellipse cx="17" cy="-66" rx="21" ry="9" fill="url(#aura)"/>
+            <path d="M30.5-61.5Q14-62.5 1-71Q13-66.5 30.5-66.5Z" fill="#24f4ff" stroke="#24f4ff" stroke-width="1.2" stroke-linejoin="round"/>
           </g>
-          <g class="rear"><path d="M6-84Q12-68 7-48" fill="none" stroke="#a3adb1" stroke-width="1.6"/><path d="M29-74L24-58" stroke="#0b1218" stroke-width="5" stroke-linecap="round"/><use href="#racing" transform="translate(-21 -77) rotate(-7) scale(1.05 .8)"/></g>
-          <circle cx="-13" cy="-61" r="9" fill="url(#steel)" stroke="#101923" stroke-width="1.5"/>
-          <circle cx="-13" cy="-61" r="5.500" fill="#141f29" class="accent" stroke-width="2.6"/>
+          <path d="M8-50l12-1" stroke="#45596a" stroke-width="2"/>
+          <circle cx="-14" cy="-62" r="9" fill="url(#steel)" stroke="#101923" stroke-width="1.5"/>
+          <circle cx="-14" cy="-62" r="5" fill="#141f29" stroke="#bac4ce" stroke-width="2"/>
+          <path d="M-16-62h5" stroke="#31f9f8" stroke-width="2"/>
         </g>
       </g>
-      ${arm(1)}
-      <g data-part="parcel" visibility="hidden"><path d="M-10-13H6l5 5V13H-10Z" fill="#dfe5e4" stroke="#0a111c" stroke-width="1.5"/><path d="M-6-5H6M-6 0H6M-6 5H2" stroke="#0b7d84" stroke-width="2"/></g>
+      ${joint('arm',1)}
+      <g id="parcel" visibility="hidden">
+        <path d="M-10-13H6l5 5V13H-10Z" fill="#dfe5e4" stroke="#0a111c" stroke-width="1.5"/>
+        <path d="M-6-5H6M-6 0H6M-6 5H2" stroke="#0b7d84" stroke-width="2"/>
+      </g>
     </g>
-    <text y="-106" text-anchor="middle" class="name">${name}</text>
   </g>`;
-
-  document.getElementById('floor-art').innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <defs>${defs}
-      <radialGradient id="idea"><stop stop-color="#ffb45e" stop-opacity=".75"/><stop offset="1" stop-color="#ff951b" stop-opacity="0"/></radialGradient>
-      <radialGradient id="deck-top" gradientUnits="userSpaceOnUse" cx="560" cy="350" r="560"><stop stop-color="#232d34"/><stop offset="1" stop-color="#12191d"/></radialGradient></defs>
-    <ellipse cx="560" cy="430" rx="600" ry="255" fill="url(#aura)" opacity=".22"/>
-    ${slab}
-    <g id="routes">${agents.map(() => '<path class="route"/>').join('')}</g>
-    <g id="props">${[...stations].sort((a,b) => a.depth - b.depth).map(s => `<g class="station" data-job="${s.id}" data-depth="${s.depth}">${s.art}</g>`).join('')}
-      ${agents.map(agent).join('')}</g>
-    <g pointer-events="none">${wallY(SIZE,0,3.6,1)}${wallY(SIZE,8.6,SIZE,1)}${wallX(SIZE,11.2,SIZE,1)}${wallX(SIZE,1.2,5.4,1)}</g>
+  const hours = range(18).map(h => `<path d="M${33.33 + h*66.667} 0v${(h+2)%3 === 0 ? 0 : 7}" stroke="#4d5a63" stroke-width="1.2"/>`).join('');
+  document.getElementById('floor-art').innerHTML = `<svg viewBox="0 0 1200 172" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>${defs}</defs>
+    <path d="M-1200 0H2400V143H-1200Z" fill="url(#wall)"/>
+    <path d="M200 14V141M400 14V141M600 14V141M800 14V141M1000 14V141" stroke="#1a2329" stroke-width="1"/>
+    <path d="M-1200 141H2400V172H-1200Z" fill="url(#ground)"/>
+    <path d="M-1200 141.5H2400" stroke="#3b4a54" stroke-width="1.2"/>
+    <g id="dock"><path d="M52 141V50l16-18h64l16 18v91" fill="#070b0e" stroke="#46545f" stroke-width="4"/>
+      <path d="M59 141V53l12-14h58l12 14v88" fill="none" stroke="#0f7f86" stroke-width="1.6"/>
+      <use href="#racing" transform="translate(84 52) skewX(-25) scale(1.65 1.4)"/>
+      <ellipse cx="100" cy="150" rx="66" ry="10" fill="#050b0f" stroke="#46545f" stroke-width="2"/><ellipse cx="100" cy="150" rx="55" ry="6.5" fill="none" stroke="#06b3bb" stroke-width="1.6"/></g>
+    ${bays}
+    <path d="M-1200 1.5H2400" stroke="#232c33" stroke-width="3"/>
+    ${hours}
+    <path id="day-rail" d="M-1200 1.5H1200" stroke="url(#day)" stroke-width="3"/>
+    ${hermes}
   </svg>`;
-  window.FloorArt = { at, nodes, edges, width:W, height:H, stations: Object.fromEntries(stations.map(s => [s.id,s])) };
 })();

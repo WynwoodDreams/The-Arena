@@ -24,10 +24,9 @@
     { title: 'Build status', hour: 13, icon: 'git-branch' }
   ];
   // Who works the floor. Reports arrive under the name of the software that runs the agent, so each
-  // agent lists every name it reports as. A new agent is one more entry here: it gets a figure with its
-  // own accent color on the helmet, a bay, and rounds between the stations named in `rounds`.
+  // agent lists every name it reports as. A new agent is one more entry here.
   const agents = [
-    { id: 'knox', name: 'Knox', role: 'Pilot', accent: '#ff951b', match: /\b(?:hermes|knox)\b/i,
+    { id: 'knox', name: 'Knox', role: 'Pilot', match: /\b(?:hermes|knox)\b/i,
       about: 'Runs the scheduled checks, watches the data and writes the briefs. He reports after each run and never deploys or approves anything.' }
   ];
   // Text Hermes writes with its model (hermes/miasi-agent.py). Prose is never read for findings.
