@@ -100,28 +100,27 @@
   }
   // Knox's report card: who he is, how the week went, and what he has run.
   function drawCard() {
-    const name = `<b>${knox.name}</b><span class="tag">${knox.role}</span>`;
+    const line = text => { $('shift-line').innerHTML = `<b>${knox.name}</b><span class="tag">${knox.role}</span><span>${text}</span>`; };
     const more = `<button data-agent class="text-btn">${loaded ? 'Full report' : 'What he does'}${icon('chevron-right')}</button>`;
     if (!loaded) {
-      $('shift-line').innerHTML = name + `<span>${key && busy ? 'Reading today’s reports…' : 'runs five checks a day, three hours apart.'}</span>`;
-      $('card-body').innerHTML = more;
+      line(key && busy ? 'Reading today’s reports…' : 'Five checks a day, three hours apart.');
+      $('card-body').innerHTML = key ? more : '';
       return;
     }
     const { log, mine, tasks, tokens, onTime } = record();
     const day = log.days[0];
     const next = P.jobs.find(j => j.hour * 60 > now.minutes);
-    const count = day.ran === P.jobs.length ? 'reported all five checks today.' : `has reported ${day.ran} of ${P.jobs.length} checks today.`;
-    $('shift-line').innerHTML = name + `<span>${count}${next ? ` Next is the ${next.title.toLowerCase().replace(/ checks$/,' check')}${next.id === 'infra' ? ' check' : ''} at ${P.atHour(next.hour)}.` : ''}</span>` +
-      (alerts.length ? `<a class="needs" href="#attention">${icon('triangle-alert')}${alerts.length} ${alerts.length === 1 ? 'needs' : 'need'} attention</a>` : '');
+    line(day.ran === P.jobs.length ? 'All five checks reported today.' : `${day.ran} of ${P.jobs.length} checks today` + (next ? `, next at ${P.atHour(next.hour).replace(':00','')}` : ''));
     const gaps = [log.missed ? log.missed + ' missed' : '', log.late ? log.late + ' late' : ''].filter(Boolean).join(', ');
     const ring = log.due ? log.ran / log.due : 0;
     $('card-body').innerHTML = `<div class="card-stats">
       <div class="ring ${log.missed ? 'short' : ''}"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="${(ring*100).toFixed(1)} 100"/></svg>
-        <p><b>${log.ran}<i>/${log.due}</i></b><span>scheduled runs, 7 days${gaps ? ` <em>${gaps}</em>` : ''}</span></p></div>
-      <p><b>${onTime === null ? 'None yet' : onTime + '%'}</b><span>on time</span></p>
-      <p><b>${tasks.length}</b><span>tasks on his schedule</span></p>
-      <p><b>${mine.length}${cursor ? '+' : ''}</b><span>reports on record</span></p>
-      ${tokens ? `<p><b>${compact(tokens)}</b><span>tokens used</span></p>` : ''}${more}</div>`;
+        <p><b>${log.ran}<i>/${log.due}</i></b><span>${gaps ? `<em>${gaps}</em>` : 'runs, 7 days'}</span></p></div>
+      <p><b>${onTime === null ? 'None' : onTime + '%'}</b><span>on time</span></p>
+      <p><b>${tasks.length}</b><span>tasks</span></p>
+      <p><b>${mine.length}${cursor ? '+' : ''}</b><span>reports</span></p>
+      ${tokens ? `<p class="tokens"><b>${compact(tokens)}</b><span>tokens</span></p>` : ''}
+      ${alerts.length ? `<a class="needs" href="#attention">${icon('triangle-alert')}${alerts.length} ${alerts.length === 1 ? 'needs' : 'need'} attention</a>` : ''}${more}</div>`;
   }
   // The full report: everything he is scheduled to do, and what the loaded history shows he did.
   function openAgent() {
@@ -193,7 +192,6 @@
       window.HermesFloor.weeks[i].innerHTML = log ? [...log.days].reverse().map(d => mark(d.cells[i],d.day)).join('') : '';
     });
     $('rail-day').textContent = log ? 'Past 7 days, today last' : 'Five checks a day';
-    window.HermesFloor.dock.innerHTML = `<strong>Today</strong><span>${dayName(now.day)} ${dayDate(now.day)}</span>`;
     drawTelemetry();
     drawTimeline(log);
     window.HermesFloor.shift(cells.filter(Boolean));
@@ -553,7 +551,6 @@
   function tick() {
     $('clock').textContent = displayDate(Date.now(),{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true});
     const current = P.eastern(Date.now());
-    window.HermesFloor.setClock(current.minutes);
     if (current.minutes !== now.minutes || current.day !== now.day) {
       if (current.day !== now.day || P.jobs.some(j => current.minutes === j.hour * 60 || current.minutes === j.hour * 60 + 15)) draw();
       else { now = current; if (loaded && document.body.dataset.view === 'operations') drawTimeline(P.runLog(rows,now,7)); }

@@ -7,24 +7,22 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
   const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#${name}"></use></svg>`;
-  const draw = (id,values) => Object.entries(values).forEach(([k,v]) => $(id).setAttribute(k,v));
-  const move = (id,t) => draw(id,{transform:t});
+  const draw = (el,values) => Object.entries(values).forEach(([k,v]) => el.setAttribute(k,v));
+  const move = (el,t) => el.setAttribute('transform',t);
   const clamp = (x,a=0,b=1) => Math.min(b,Math.max(a,x));
   const smooth = x => x*x*(3-2*x);
 
   // Every timing on the floor lives here.
-  const T = { patrol:6500, inspect:2400, crouch:130, line:270, read:520, hold:620, preview:1700, toss:560, between:420, top:430, accel:1150 };
+  const T = { patrol:6500, inspect:2400, crouch:130, line:270, read:520, hold:620, preview:1700, toss:560, between:420, top:300, accel:950 };
   const OUT = 'cubic-bezier(.16,1,.3,1)', ARC = 'cubic-bezier(.45,0,.75,.6)';
 
   const stage = $('workspace'), view = $('floor-scroll'), scene = $('floor-art');
-  const bays = [...scene.querySelectorAll('.station')];
-  const HOME = 100, stand = i => 300 + 200*i - 62;
+  const Art = window.FloorArt;
+  const bays = jobs.map(j => scene.querySelector(`.station[data-job="${j.id}"]`));
+  const lanes = jobs.map(j => [...scene.querySelectorAll('.lane.' + j.id)]);
   const symbols = { failed:'circle-x', missing:'circle-help', approval:'clipboard-check', review:'triangle-alert', passed:'circle-check', reported:'check' };
   const found = { failed:'Failed', missing:'Missing data', approval:'Needs approval', review:'Check result' };
 
-  const dock = document.createElement('div');
-  dock.id = 'today-label';
-  $('stations').append(dock);
   const weeks = [], nodes = [], names = [];
   const buttons = jobs.map((job,index) => {
     const choose = () => { queue = []; play(index,results[job.id]); };
@@ -32,13 +30,16 @@
     const name = document.createElement('button');
     name.type = 'button';
     name.className = 'floor-btn';
-    name.textContent = job.title;
+    name.innerHTML = `<strong>${job.title}</strong><span></span>`;
+    const { label, side } = Art.stations[job.id], [lx,ly] = Art.at(...label);
+    name.style.cssText = `left:${lx/Art.width*100}%;top:${ly/Art.height*100}%;--skew:${side*27}deg`;
     name.onclick = choose;
     // Pointing at a station makes him look that way.
-    name.onpointerenter = () => { if (!act) glance = Math.sign(stand(index) - body.x); };
+    name.onpointerenter = () => { if (!act) glance = Math.sign(Art.at(...Art.nodes[job.id])[0] - lead.x); };
     name.onpointerleave = () => { glance = 0; };
     names.push(name);
     $('stations').append(name);
+    bays[index].addEventListener('click',choose);
     const node = document.createElement('li');
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -60,9 +61,8 @@
   });
 
   let results = {}, last = null, ready = false, act = null, focus = null, onRaw, onShow, queue = [], today = [];
-  let frame = 0, lastFrame = 0, glance = 0, clocked = false, idle = 0, beat = 0;
+  let frame = 0, lastFrame = 0, glance = 0, clocked = false;
   let previewRequested = location.hash === '#preview-code';
-  const body = { x:HOME, v:0, dir:1, face:1, phase:0, lean:0, leanV:0, head:0, headV:0, reach:0, squash:0, t:0, carrying:false };
 
   const clock = row => new Date(row.created_at).toLocaleString('en-US',{
     timeZone:P.zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'
@@ -122,86 +122,165 @@
   }
   function setAction(name,label) { $('floor-play').innerHTML = icon(name) + label; }
 
-  /* ---------- Hermes' body ---------- */
-  const joints = Object.fromEntries(['leg0','leg1','arm0','arm1'].map(id => [id,[...$(id).children]]));
-  function limb(id,x,y,kx,ky,ex,ey,handY=0) {
-    const [outline,upper,lower,tip] = joints[id];
-    outline.setAttribute('d',`M${x} ${y}L${kx} ${ky} ${ex} ${ey}`);
-    upper.setAttribute('d',`M${x} ${y}L${x+(kx-x)*.76} ${y+(ky-y)*.76}`);
-    lower.setAttribute('d',`M${ex+(kx-ex)*.69} ${ey+(ky-ey)*.69}L${ex} ${ey}`);
-    tip.setAttribute('transform',`translate(${ex} ${ey+handY})`);
-  }
-  function pose() {
-    const { x,face,phase,v,lean,head,reach,squash,t,carrying } = body;
-    const speed = Math.abs(v), motion = clamp(speed/110), run = clamp((speed-150)/280);
-    const S = 55 + 34*run;
-    const rise = motion*(2.6+2.6*run)*Math.abs(Math.sin(phase*2*Math.PI)) - squash*7 + (1-motion)*Math.sin(t*.0021)*.7;
-    const tap = Math.sin(t*.024)*reach;
-    move('walker',`translate(${x.toFixed(2)} 158) scale(1.06)`);
-    // He turns through a three-quarter view, never edge-on.
-    move('pose',`scale(${((face < 0 ? -1 : 1)*(.66+.34*Math.abs(face))).toFixed(3)} 1)`);
-    move('torso',`translate(0 ${-rise}) rotate(${lean+reach*5} 0 -28)`);
-    move('helmet',`rotate(${head+reach*(3+2*tap)} 0 -49)`);
-    const blink = t%3100 < 110 && t > 300 ? .1 : 1;
-    move('eyes',`translate(0 -66) scale(1 ${blink}) translate(0 66)`);
-    draw('shadow',{rx:36-rise*1.2});
-    for (let i=0;i<2;i++) {
-      const side = i ? -1 : 1;
-      const u = (((phase+i*.5)%1)+1)%1;
-      // A planted foot moves back exactly as fast as he moves forward, then swings to the next foothold.
-      const stride = u<.5 ? .25-u : -.25+.5*smooth((u-.5)*2);
-      const lift = u<.5 ? 0 : Math.sin((u-.5)*Math.PI*2)*(9+5*run);
-      const foot = side*6 + motion*S*stride;
-      const ankle = -8-motion*lift;
-      const hip = -26-rise;
-      limb('leg'+i,side*5,hip,(foot+side*5)/2+4+lift*motion*.5+squash*3,(hip+ankle)/2-2,foot,ankle,8);
-      const swing = -motion*stride*(65+20*run);
-      let handX = 5+side*12+swing, handY=-21-rise-Math.abs(swing)*.34;
-      if (i) {
-        const pull = carrying ? 1 : reach;
-        handX += ((carrying ? 25 : 40+tap*4)-handX)*pull;
-        handY += ((carrying ? -36-rise : -52-rise+5*tap)-handY)*pull;
-        move('parcel',`translate(${handX+4} ${handY-9}) rotate(-6)`);
+  /* ---------- The tracks ---------- */
+  const spot = Object.fromEntries(Object.entries(Art.nodes).map(([k,p]) => [k,Art.at(...p)]));
+  const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const next = {};
+  for (const [a,b] of Art.edges) { (next[a] ||= []).push(b); (next[b] ||= []).push(a); }
+  // Shortest way along the tracks, as a list of nodes.
+  function path(from,to) {
+    const best = { [from]:0 }, via = {}, open = new Set([from]);
+    while (open.size) {
+      const at = [...open].reduce((a,b) => best[a] <= best[b] ? a : b);
+      open.delete(at);
+      if (at === to) break;
+      for (const n of next[at]) {
+        const cost = best[at] + dist(spot[at],spot[n]);
+        if (!(cost >= best[n])) { best[n] = cost; via[n] = at; open.add(n); }
       }
-      limb('arm'+i,side*9,-42-rise,(side*9+handX)*.5-3,(handY-42-rise)*.5+7,handX,handY);
     }
-    draw('parcel',{visibility:carrying?'visible':'hidden'});
+    const list = [to];
+    while (list[0] !== from) list.unshift(via[list[0]]);
+    return { list, cost:best[to] };
   }
-  function spring(name,target,dt,k,c) {
-    body[name+'V'] += (k*(target-body[name]) - c*body[name+'V'])*dt;
-    body[name] += body[name+'V']*dt;
-  }
-  // Accelerate, cruise, and brake to land exactly on the target. Lean and head follow late, so stops settle.
-  function travel(dt) {
-    const before = body.v;
-    if (act?.mode === 'walk') {
-      const gap = act.x - body.x, way = Math.sign(gap) || body.dir;
-      if (act.ms > T.crouch) {
-        const brake = Math.sqrt(2*T.accel*Math.abs(gap));
-        let v = body.v*way;
-        v = Math.min(v + T.accel*dt, T.top, brake);
-        const dx = Math.min(Math.abs(gap), Math.max(0,v*dt));
-        body.x += dx*way; body.v = v*way;
-        body.phase += dx/(55 + 34*clamp((v-150)/280));
-        if (Math.abs(act.x-body.x) < .4) { body.x = act.x; body.v = 0; }
+
+  /* ---------- An agent on the floor ---------- */
+  const props = $('props'), S = 1.02;
+  function walker(agent,index) {
+    const el = $(index ? 'walker-' + agent.id : 'walker');
+    const part = Object.fromEntries([...el.querySelectorAll('[data-part]')].map(p => [p.dataset.part,p]));
+    const joints = Object.fromEntries(['leg0','leg1','arm0','arm1'].map(k => [k,[...part[k].children]]));
+    const trail = $('routes').children[index];
+    const home = 'bay' + Math.min(index+1,2);
+    // Everyone after the lead uses the second spot at each station, so two agents can share one.
+    const node = id => index ? id + '2' : id;
+    const me = { agent, el, part, home, node, x:spot[home][0], y:spot[home][1], edge:[home,home], points:[], v:0, dir:-1, face:-1, phase:0,
+      lean:0, leanV:0, head:0, headV:0, reach:0, squash:0, t:index*900, wait:0, crouch:0, carrying:false, up:false, working:false, depth:0, shiftX:0, shiftY:0 };
+    function place(id) { [me.x,me.y] = spot[id]; me.edge = [id,id]; me.points = []; me.v = 0; el.dataset.at = id; trail.setAttribute('d',''); }
+    // Set off from wherever he is, even halfway down a track.
+    me.go = (id,amber) => {
+      const here = [me.x,me.y], [a,b] = me.edge;
+      const options = [a,b].map(n => { const p = path(n,id); return { nodes:p.list, cost:p.cost + dist(here,spot[n]) }; }).sort((p,q) => p.cost - q.cost);
+      const before = me.points[0];
+      me.points = options[0].nodes.map(n => ({ id:n, at:spot[n] }));
+      // Already past the first corner of the best way: do not step back to it.
+      if (me.points.length > 1 && dist(here,me.points[0].at) < .5) { me.edge = [me.points[0].id,me.points[1].id]; me.points.shift(); }
+      if (!me.points.length || (me.points.length === 1 && dist(here,me.points[0].at) < .5)) return place(id);
+      const turned = !before || before.id !== me.points[0].id;
+      if (turned) { me.v = 0; me.crouch = T.crouch; }
+      delete el.dataset.at;
+      trail.classList.toggle('amber',!!amber);
+    };
+    me.place = place;
+    Object.defineProperty(me,'moving',{ get:() => me.points.length > 0 });
+    const left = () => me.points.reduce((sum,p,i) => sum + dist(i ? me.points[i-1].at : [me.x,me.y],p.at),0);
+    function spring(name,target,dt,k,c) {
+      me[name+'V'] += (k*(target-me[name]) - c*me[name+'V'])*dt;
+      me[name] += me[name+'V']*dt;
+    }
+    // Accelerate, cruise, ease through corners and brake to land on the spot. Lean and head follow late, so stops settle.
+    me.update = dt => {
+      const before = me.v;
+      if (me.points.length) {
+        if (me.crouch > 0) me.crouch -= dt*1000;
+        else {
+          me.v = Math.min(me.v + T.accel*dt, T.top, Math.sqrt(2*T.accel*left()) + 1);
+          let step = me.v*dt;
+          me.phase += step/(S*(55 + 34*clamp((me.v-150)/280)));
+          while (step > 0 && me.points.length) {
+            const goal = me.points[0], gap = dist([me.x,me.y],goal.at);
+            if (gap <= step + .3) {
+              [me.x,me.y] = goal.at; step -= gap; me.points.shift();
+              me.edge = me.points.length ? [goal.id,me.points[0].id] : [goal.id,goal.id];
+              if (me.points.length) me.v *= .78; else { me.v = 0; el.dataset.at = goal.id; trail.setAttribute('d',''); }
+            } else { me.x += (goal.at[0]-me.x)/gap*step; me.y += (goal.at[1]-me.y)/gap*step; step = 0; }
+          }
+        }
+        if (me.points.length) { me.dir = Math.sign(me.points[0].at[0]-me.x) || me.dir; me.up = me.points[0].at[1] < me.y - .5; }
       }
-      body.dir = way;
-    } else {
-      body.v = 0;
-      if (!act && glance) body.dir = glance;
-      else if (act || focus) body.dir = 1;
+      const a = (me.v-before)/dt/T.accel, speed = me.v/T.top, crouching = me.points.length && me.crouch > 0;
+      spring('lean', crouching ? -4 : speed*8 + clamp(a,-1.2,1.2)*6, dt, 300, 17);
+      spring('head', crouching ? 3 : -speed*5 - clamp(a,-1.2,1.2)*5, dt, 210, 12);
+      me.squash += ((crouching ? 1 : 0) - me.squash)*(1-Math.exp(-dt*24));
+      me.face += (me.dir-me.face)*(1-Math.exp(-dt*20));
+      // Keep right when a colleague is close, so two agents pass each other.
+      let sx = 0, sy = 0;
+      if (me.points.length && crew.some(o => o !== me && dist([o.x,o.y],[me.x,me.y]) < 120)) {
+        const to = me.points[0].at, gap = dist([me.x,me.y],to) || 1;
+        sx = -(to[1]-me.y)/gap*17; sy = (to[0]-me.x)/gap*17;
+      }
+      me.shiftX += (sx-me.shiftX)*(1-Math.exp(-dt*6)); me.shiftY += (sy-me.shiftY)*(1-Math.exp(-dt*6));
+      me.reach += ((me.working ? 1 : 0) - me.reach)*(1-Math.exp(-dt*13));
+    };
+    function limb(id,x,y,kx,ky,ex,ey,handY=0) {
+      const [outline,upper,lower,tip] = joints[id];
+      outline.setAttribute('d',`M${x} ${y}L${kx} ${ky} ${ex} ${ey}`);
+      upper.setAttribute('d',`M${x} ${y}L${x+(kx-x)*.76} ${y+(ky-y)*.76}`);
+      lower.setAttribute('d',`M${ex+(kx-ex)*.69} ${ey+(ky-ey)*.69}L${ex} ${ey}`);
+      tip.setAttribute('transform',`translate(${ex} ${ey+handY})`);
     }
-    const a = (Math.abs(body.v)-Math.abs(before))/dt/T.accel;
-    const speed = Math.abs(body.v)/T.top;
-    const crouching = act?.mode === 'walk' && act.ms < T.crouch;
-    spring('lean', crouching ? -4 : speed*9 + clamp(a,-1.2,1.2)*7, dt, 300, 17);
-    spring('head', crouching ? 3 : -speed*6 - clamp(a,-1.2,1.2)*6, dt, 210, 12);
-    body.squash += ((crouching ? 1 : 0) - body.squash)*(1-Math.exp(-dt*24));
-    body.face += (body.dir-body.face)*(1-Math.exp(-dt*20));
-    body.reach += ((act?.mode === 'work' || act?.mode === 'inspect' ? 1 : 0) - body.reach)*(1-Math.exp(-dt*13));
+    me.pose = () => {
+      const { face,phase,v,lean,head,reach,squash,t,carrying } = me;
+      const motion = clamp(v/110), run = clamp((v-150)/280);
+      const stepLength = 55 + 34*run;
+      const rise = motion*(2.6+2.6*run)*Math.abs(Math.sin(phase*2*Math.PI)) - squash*7 + (1-motion)*Math.sin(t*.0021)*.7;
+      const tap = Math.sin(t*.024)*reach;
+      el.classList.toggle('back',me.points.length ? me.up : me.working);
+      el.classList.toggle('busy',me.working);
+      move(el,`translate(${(me.x+me.shiftX).toFixed(2)} ${(me.y+me.shiftY).toFixed(2)}) scale(${S})`);
+      // He turns through a three-quarter view, never edge-on.
+      move(part.pose,`scale(${((face < 0 ? -1 : 1)*(.66+.34*Math.abs(face))).toFixed(3)} 1)`);
+      move(part.torso,`translate(0 ${-rise}) rotate(${lean+reach*5} 0 -28)`);
+      move(part.helmet,`rotate(${head+reach*(3+2*tap)} 0 -49)`);
+      const blink = t%3100 < 110 && t > 300 ? .1 : 1;
+      move(part.eyes,`translate(0 -66) scale(1 ${blink}) translate(0 66)`);
+      draw(part.shadow,{rx:30-rise});
+      for (let i=0;i<2;i++) {
+        const side = i ? -1 : 1;
+        const u = (((phase+i*.5)%1)+1)%1;
+        // A planted foot moves back exactly as fast as he moves forward, then swings to the next foothold.
+        const stride = u<.5 ? .25-u : -.25+.5*smooth((u-.5)*2);
+        const lift = u<.5 ? 0 : Math.sin((u-.5)*Math.PI*2)*(9+5*run);
+        const foot = side*6 + motion*stepLength*stride;
+        const ankle = -8-motion*lift;
+        const hip = -26-rise;
+        limb('leg'+i,side*5,hip,(foot+side*5)/2+4+lift*motion*.5+squash*3,(hip+ankle)/2-2,foot,ankle,8);
+        const swing = -motion*stride*(65+20*run);
+        let handX = 5+side*12+swing, handY=-21-rise-Math.abs(swing)*.34;
+        if (i) {
+          const pull = carrying ? 1 : reach;
+          handX += ((carrying ? 25 : 34+tap*4)-handX)*pull;
+          handY += ((carrying ? -36-rise : -46-rise+5*tap)-handY)*pull;
+          move(part.parcel,`translate(${handX+4} ${handY-9}) rotate(-6)`);
+        }
+        limb('arm'+i,side*9,-42-rise,(side*9+handX)*.5-3,(handY-42-rise)*.5+7,handX,handY);
+      }
+      draw(part.parcel,{visibility:carrying?'visible':'hidden'});
+      if (me.points.length) trail.setAttribute('d',`M${me.x.toFixed(1)} ${me.y.toFixed(1)}` + me.points.map(p => `L${p.at[0].toFixed(1)} ${p.at[1].toFixed(1)}`).join(''));
+      // Nearer things are drawn later. Depth on the floor grows straight down the screen.
+      me.depth = (me.y + me.shiftY - Art.at(0,0)[1])/(Art.at(1,0)[1] - Art.at(0,0)[1]);
+      const after = [...props.children].find(o => o !== el && (o.dataset.depth !== undefined ? +o.dataset.depth : crew.find(w => w.el === o)?.depth ?? 0) > me.depth) || null;
+      if (el.nextElementSibling !== after) props.insertBefore(el,after);
+    };
+    place(home);
+    return me;
   }
+  const crew = [];
+  P.agents.slice(0,2).forEach((a,i) => crew.push(walker(a,i)));
+  const lead = crew[0];
+  const pose = () => crew.forEach(w => w.pose());
+  // An amber track leads to a station that is still waiting or has something to look at.
+  const amber = index => bays[index]?.classList.contains('amber');
   function follow() {
-    if (view.scrollWidth > view.clientWidth+2) view.scrollLeft = body.x/1200*view.scrollWidth - view.clientWidth*.42;
+    if (view.scrollWidth > view.clientWidth+2) view.scrollLeft = lead.x/Art.width*view.scrollWidth - view.clientWidth*.5;
+  }
+  // Who is standing at which station, shown in that agent's color.
+  function presence() {
+    bays.forEach((bay,i) => {
+      const who = crew.find(w => !w.moving && w.el.dataset.at === w.node(jobs[i].id));
+      bay.classList.toggle('manned',!!who);
+      for (const el of [bay,names[i],nodes[i]]) who ? el.style.setProperty('--agent',who.agent.accent) : el.style.removeProperty('--agent');
+    });
   }
 
   /* ---------- One replay ---------- */
@@ -221,50 +300,66 @@
     if (!running()) return;
     const ms = lastFrame ? Math.min(50,now-lastFrame) : 16;
     lastFrame = now;
-    body.t += ms;
-    if (act) { act.ms += ms; idle = 0; advance(); }
-    else if (ready && !reduced.matches && (idle += ms) > T.patrol) patrol();
+    if (act) { act.ms += ms; advance(); }
+    if (!reduced.matches) crew.forEach(w => rounds(w,ms));
     // Two half steps keep the springs steady when frames are slow.
-    if (ms > 0) { travel(ms/2000); travel(ms/2000); }
-    pose();
-    if (act?.mode === 'walk' && !act.patrol) follow();
+    if (!lead.moving && !lead.working && glance) lead.dir = glance;
+    if (ms > 0) crew.forEach(w => { w.t += ms; w.update(ms/2000); w.update(ms/2000); });
+    pose(); presence();
+    if (act?.mode === 'walk') follow();
     frame = requestAnimationFrame(step);
   }
   const enter = mode => { act.mode = mode; act.ms = 0; };
   function advance() {
-    if (act.mode === 'walk' && body.x === act.x) {
-      if (act.patrol) { enter('inspect'); if (act.index >= 0) bays[act.index].classList.add('working'); return; }
+    if (act.mode === 'walk' && !lead.moving) {
+      if (act.quiet) return finish();
       enter('work');
-      if (!act.quiet) { bays[act.index].classList.add('working'); stage.classList.add('reading'); }
-      if (act.quiet) finish();
-    } else if (act.mode === 'inspect') {
-      if (act.ms > (act.index < 0 ? 900 : T.inspect)) { bays[act.index]?.classList.remove('working'); act = null; idle = 0; }
+      lead.working = true;
+      bays[act.index].classList.add('working'); stage.classList.add('reading');
     } else if (act.mode === 'work') {
       while (act.shown < act.items.length && act.ms > 180 + act.shown*T.line) reveal(act.shown++);
       const end = act.row ? 180 + act.items.length*T.line + T.read : T.preview;
       if (act.ms > end) {
         stage.classList.remove('reading');
         bays[act.index].classList.remove('working');
+        lead.working = false;
         if (!act.row) return finish();
-        body.carrying = true;
+        lead.carrying = true;
         enter('hold');
       }
     } else if (act.mode === 'hold' && act.ms > T.hold) {
-      body.carrying = false;
+      lead.carrying = false;
       enter('toss');
       deliver(act.row,act.index,act);
     } else if (act.mode === 'toss' && act.ms > T.toss + T.between) finish();
   }
-  // Between replays he makes the rounds of the stations that reported today. It is ambience: the
-  // report on screen does not change, and nothing here says a job is running.
-  function patrol() {
-    idle = 0;
-    const stops = today.map((c,i) => c.row ? i : -2).filter(i => i > -2);
+  // Between replays each agent makes rounds of the stations that reported today, looks each one over,
+  // and stops by the bay. It is ambience: the report on the terminal does not change, and nothing
+  // here says a job is running. The lead's rounds wait while he replays a report.
+  function rounds(w,ms) {
+    if (!ready || w.moving || (w === lead && act)) return;
+    w.wait += ms;
+    if (w.working) {
+      if (w.wait > T.inspect) { w.working = false; w.wait = 0; bays[w.stop]?.classList.remove('working'); }
+      return;
+    }
+    if (w.arriving) {
+      w.arriving = false; w.wait = 0;
+      if (w.stop >= 0) { w.working = true; w.dir = side(w.stop); bays[w.stop].classList.add('working'); }
+      return;
+    }
+    if (w.wait < T.patrol + (w === lead ? 0 : 1700)) return;
+    w.wait = 0;
+    const stops = today.map((c,i) => c.row && (!w.agent.rounds || w.agent.rounds.includes(jobs[i].id)) ? i : -1).filter(i => i >= 0);
     if (!stops.length) return;
-    const here = stops.findIndex(i => Math.abs(stand(i) - body.x) < 2);
-    const index = stops.length === 1 ? (here < 0 ? stops[0] : -1) : stops[(Math.max(here,0) + 1 + (beat++ % (stops.length - 1))) % stops.length];
-    act = { index, row:null, quiet:true, patrol:true, mode:'walk', x:index < 0 ? HOME : stand(index), ms:0, shown:0, items:[], slots:[] };
+    const seen = stops.indexOf(w.stop ?? -1);
+    // After the last station he checks in at his bay, then starts over.
+    w.stop = seen === stops.length - 1 ? -1 : stops[seen + 1];
+    w.arriving = true;
+    w.go(w.stop < 0 ? w.home : w.node(jobs[w.stop].id),amber(w.stop));
   }
+  // At a station he faces the equipment: up and to the left at the first two, up and to the right after that.
+  const side = index => index < 2 ? -1 : 1;
   function reveal(i) {
     act.items[i]?.classList.add('on');
     act.slots.slice(act.cuts[i], i === act.items.length - 1 ? act.slots.length : act.cuts[i+1]).forEach(s => s.classList.add('on'));
@@ -277,7 +372,7 @@
   }
   function deliver(row,index,owner) {
     const target = slotFor(row,index);
-    const from = $('parcel').getBoundingClientRect(), to = target.getBoundingClientRect();
+    const from = lead.part.parcel.getBoundingClientRect(), to = target.getBoundingClientRect();
     const page = document.createElement('i');
     page.className = 'flying-page';
     document.body.append(page);
@@ -311,17 +406,20 @@
     mark(index);
     const cuts = [0];
     lines.forEach(l => cuts.push(cuts.at(-1) + (l.n || 1)));
-    act = { index, row, automatic, mode:'walk', x:stand(index), ms:0, shown:0, cuts, items:showLines(lines,false), slots:row ? fillSlots(index,lines) : [] };
+    act = { index, row, automatic, mode:'walk', ms:0, shown:0, cuts, items:showLines(lines,false), slots:row ? fillSlots(index,lines) : [] };
     if (automatic) buttons[index].classList.add('pending');
-    if (reduced.matches) { body.x = act.x; finish(); return; }
-    // Nobody is watching him walk, so he starts at the station.
-    if (!visible()) { body.x = act.x; body.v = 0; }
+    const goal = jobs[index].id;
+    // With reduced motion, or with nobody watching him walk, he is already there.
+    if (reduced.matches) { lead.place(goal); lead.dir = side(index); finish(); return; }
+    if (visible()) lead.go(goal,amber(index)); else lead.place(goal);
+    if (!lead.moving) lead.dir = side(index);
     start();
   }
   function mark(index) { [buttons,names,nodes].forEach(set => set.forEach((b,i) => b.classList.toggle('selected',i === index))); }
   function clearWork() {
     act = null;
-    body.carrying = false;
+    lead.carrying = lead.working = lead.arriving = false;
+    lead.wait = 0;
     stage.classList.remove('playing','reading');
     bays.forEach(b => b.classList.remove('working'));
     buttons.forEach(b => b.classList.remove('pending'));
@@ -331,15 +429,14 @@
   function finish() {
     const done = act;
     if (queue.length) { const next = queue.shift(); return play(indexOf(next),next); }
-    if (done && !done.quiet) body.x = done.x;
     rest(focus || last, !!done?.row);
   }
   // At rest he stands at the station whose report is on screen.
   function rest(row = last, replayed = false) {
     queue = [];
     clearWork();
-    body.v = 0;
     const index = indexOf(row);
+    if (index >= 0) lead.stop = index;
     focus = index >= 0 ? row : null;
     if (focus) {
       say(index,(replayed && focus !== last ? 'Replayed, ' : 'Latest, ') + clock(focus),focus);
@@ -354,13 +451,19 @@
     setAction(focus ? 'refresh-cw' : 'eye',focus ? 'Replay' : 'Preview the floor');
     $('floor-result').hidden = !focus;
     $('floor-day').hidden = today.filter(c => c.row).length < 2;
-    pose();
+    pose(); presence();
     start();
   }
 
   /* ---------- Station lights: lit means today's report arrived ---------- */
   function light(cell,index) {
     const bay = bays[index];
+    // A track is cyan once today's report is in, amber while it is next or needs a look, and dark until then.
+    const kind = cell?.row && P.result(cell.row);
+    const look = !!cell && (cell.next || ['missed','due'].includes(cell.state) || priority.includes(kind));
+    for (const el of [bay,names[index],...lanes[index]]) { el.classList.toggle('amber',look); el.classList.toggle('clear',!!cell?.row && !look); }
+    names[index].lastElementChild.textContent = !cell ? '' : cell.row ? (kind === 'missing' ? 'Missing data' : kind === 'approval' ? 'Needs approval' : P.headline(cell.row)) :
+      cell.state === 'missed' ? 'No report' : cell.state === 'due' ? 'Due now' : cell.state === 'untracked' ? 'Not loaded' : 'Due ' + P.atHour(jobs[index].hour).replace(':00','');
     bay.classList.remove('done','late','missed','upcoming','due','next');
     if (!cell) { fillSlots(index,[]); return; }
     bay.classList.add(cell.row ? 'done' : cell.state);
@@ -376,17 +479,11 @@
       $('floor-day').hidden = cells.filter(c => c.row).length < 2;
     }
   }
-  function setClock(minutes) {
-    const x = 100 + (minutes/60-3)*200/3;
-    $('day-rail').setAttribute('d',`M${x < 0 ? 0 : -1200} 1.5H${Math.max(0,x)}`);
-    $('now-tab').style.left = clamp(x,72,1128)/12 + '%';
-  }
-
   $('floor-play').onclick = () => {
     if (act && !act.quiet) {
       queue = [];
       const { index,row } = act;
-      if (row) { focus = row; body.x = stand(index); }
+      if (row) { focus = row; lead.place(jobs[index].id); }
       rest(row || last,!!row);
       if (row) land(slotFor(row,index),index);
     } else { queue = []; play(focus ? indexOf(focus) : 2,focus); }
@@ -422,20 +519,19 @@
     const changed = unlocked !== ready || recent?.id !== last?.id;
     last = recent;
     ready = unlocked;
-    if (!unlocked) { clocked = false; body.x = HOME; focus = null; }
+    if (!unlocked) { clocked = false; crew.forEach(w => { w.place(w.home); w.dir = -1; w.stop = undefined; w.working = w.arriving = false; }); focus = null; }
     if (arrived) {
       previewRequested = false;
       queue = [];
       play(indexOf(recent),recent,true);
     } else if (changed || !unlocked) {
-      const from = body.x;
       rest();
       // On unlock he walks from the dock to the station he reported from last.
       if (unlocked && recent && !clocked && !reduced.matches && !previewRequested) {
-        body.x = from;
-        act = { index:indexOf(recent), row:null, quiet:true, mode:'walk', x:stand(indexOf(recent)), ms:0, shown:0, items:[], slots:[] };
+        act = { index:indexOf(recent), row:null, quiet:true, mode:'walk', ms:0, shown:0, items:[], slots:[] };
+        lead.go(P.jobId(recent),amber(indexOf(recent)));
         start();
-      } else if (recent) { body.x = stand(indexOf(recent)); pose(); follow(); }
+      } else if (recent) { lead.place(P.jobId(recent)); lead.dir = side(indexOf(recent)); pose(); presence(); follow(); }
       clocked = unlocked;
     }
   }
@@ -447,9 +543,10 @@
     }
   }
   addEventListener('hashchange',() => { if (location.hash === '#preview-code') previewCode(); });
-  window.HermesFloor = { update, shift, setClock, buttons, weeks, nodes, dock,
+  window.HermesFloor = { update, shift, buttons, weeks, nodes,
     offerPreview() { if (previewRequested) previewCode(); },
     replay(row) { queue = []; view.scrollIntoView({block:'center',behavior:'instant'}); play(indexOf(row),row); }
   };
-  rest();
+  $('roster').innerHTML = crew.map(w => `<span style="--accent:${w.agent.accent}"><i></i>${esc(w.agent.name)}</span>`).join('') + (crew.length < 2 ? '<span class="open-bay"><i></i>Bay 2 is open for the next agent</span>' : '');
+  rest(); follow();
 })();
