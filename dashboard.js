@@ -126,7 +126,7 @@
   // The full report: everything he is scheduled to do, and what the loaded history shows he did.
   function openAgent() {
     const { log, mine, tasks, tokens, onTime } = record();
-    const models = [...new Set(mine.map(r => String(r.model || '').trim()).filter(Boolean))];
+    const models = [...new Set(mine.map(r => String(r.model || '').trim()).filter(m => m && m !== 'none'))];
     const group = (kind,title,note) => `<div class="detail-section"><h3>${title}</h3><p class="sub">${note}</p><div class="task-list">${tasks.filter(t => t.kind === kind).map(t =>
       `<button ${t.last ? 'data-row="' + reportFor(t.last) + '"' : t.id ? 'data-job="' + t.id + '"' : 'disabled'}>${icon(t.icon)}
         <span><strong>${esc(t.title)}</strong><small>${t.when} ET${loaded ? t.last ? ', last ' + stamp(t.last.created_at) : ', no report loaded' : ''}</small></span>

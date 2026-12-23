@@ -37,3 +37,23 @@ test('budget and cost jumps compare reported money only', () => {
   assert.doesNotMatch(titles(rows, { budget: 9 }), /budget/);
   assert.match(titles(rows), /Morning brief costs 4.0 times more per run/);
 });
+
+test('no AI is a known cost of nothing, not a missing one', () => {
+  const none = row(23, { model: 'none', status: 'Website check', task: 'A: HTTP 200' });
+  assert.equal(titles([none]), '');
+  assert.deepEqual(D.groups([none], 'model', now).map(g => [g.key, g.free, g.ai]), [['No AI used', 1, 0]]);
+});
+
+test('a session fills in the report it wrote and nothing else', () => {
+  const infra = row(23, { model: 'openai/gpt-oss-20b', status: 'Infrastructure check', task: 'ok' });
+  const script = row(23, { model: null, status: 'Website check', task: 'A: HTTP 200' });
+  const s = { id: 'cron_1', title: 'Infra', model: 'gpt-oss-20b', start: '2026-12-23T12:59:00Z', end: '2026-12-23T13:01:00Z', token_usage: 5000, cost: 0.002, execution_time_ms: 120000 };
+  const out = D.attach([script, infra], { sessions: [s, s], chats: [{ id: 'c', model: 'h', token_usage: 9, cost: 0.001, created_at: '2026-12-23T14:00:00Z' }] });
+  assert.equal(out.length, 3);
+  assert.deepEqual([D.summarize(out).cost.toFixed(3), D.summarize(out).tokens], ['0.003', 5009]);
+  assert.equal(out.find(r => r.original).original, infra);
+  assert.equal(out.find(r => r.status === 'Website check').token_usage, 0);
+  assert.equal(D.summarize(out).flagged, 0);
+  // A session with no matching report still counts as spending.
+  assert.equal(D.attach([script], { sessions: [s] }).filter(r => r.extra).length, 1);
+});

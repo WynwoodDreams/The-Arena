@@ -6,22 +6,48 @@
   const DAY = 86400000;
   const amount = value => { const n = Number(value); return Number.isFinite(n) && n > 0 ? n : 0; };
   const modelOf = row => String(row.model || '').trim();
-  const taskOf = row => P.jobs.find(j => j.id === P.jobId(row))?.title || String(row.status || 'Untitled');
+  const taskOf = row => !row.extra && P.jobs.find(j => j.id === P.jobId(row))?.title || String(row.status || 'Untitled');
   // Extra checks are plain scripts (hermes/miasi-watch.py), so a missing model is expected there.
   const isScript = row => P.watches.some(w => w.title === row.status);
-  const isAi = row => !!modelOf(row) || amount(row.token_usage) > 0 || amount(row.cost) > 0;
+  // "none" is a script saying it used no AI, so its cost is known to be nothing.
+  const usesNone = row => modelOf(row) === 'none' || (isScript(row) && !modelOf(row));
+  const isAi = row => !usesNone(row) && ( !!modelOf(row) || amount(row.token_usage) > 0 || amount(row.cost) > 0);
   function flagged(row) {
+    if (row.extra) return false;
     if (P.writings.includes(row.status)) return /^could not write/i.test(row.task || '');
     return !['passed', 'reported'].includes(P.result(row));
+  }
+  // A check that Hermes writes cannot count its own tokens, so Hermes's count for that session fills them in.
+  // It must be the report of that session: sent while it ran, and naming the same model or job.
+  function attach(rows, { sessions = [], chats = [] } = {}) {
+    const out = rows.map(row => row), seen = new Set();
+    const last = name => String(name || '').trim().toLowerCase().split('/').pop();
+    for (const s of sessions) {
+      if (seen.has(s.id)) continue;
+      seen.add(s.id);
+      const from = Date.parse(s.start) - 60000, to = Date.parse(s.end) + 120000;
+      const title = String(s.title || '').toLowerCase();
+      const at = out.findIndex(r => {
+        const t = Date.parse(r.created_at);
+        return !r.extra && !r.original && !usesNone(r) && !amount(r.token_usage) && t >= from && t <= to &&
+          (modelOf(r) ? last(modelOf(r)) === last(s.model) : title.includes(taskOf(r).toLowerCase()) || title.includes(String(r.status).toLowerCase()));
+      });
+      const used = { model: s.model, token_usage: s.token_usage, cost: s.cost, included: s.included };
+      if (at >= 0) out[at] = { ...out[at], ...used, execution_time_ms: s.execution_time_ms, original: out[at] };
+      else out.push({ id: s.id, agent: 'Hermes', status: s.title || 'Scheduled session', task: '', created_at: s.end, execution_time_ms: s.execution_time_ms, extra: true, ...used });
+    }
+    for (const c of chats) out.push({ ...c, agent: 'Knox', status: 'Chat with Knox', task: '', extra: true });
+    return out.sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
   const mine = rows => rows.filter(row => P.agents.some(a => a.match.test(row.agent)));
 
   function summarize(rows) {
-    const s = { count: rows.length, cost: 0, tokens: 0, ms: 0, priced: 0, counted: 0, timed: 0, ai: 0, flagged: 0 };
+    const s = { count: rows.length, cost: 0, tokens: 0, ms: 0, priced: 0, free: 0, counted: 0, timed: 0, ai: 0, flagged: 0 };
     for (const row of rows) {
       const cost = amount(row.cost), tokens = amount(row.token_usage), ms = amount(row.execution_time_ms);
       s.cost += cost; s.tokens += tokens; s.ms += ms;
-      if (cost) s.priced++;
+      if (cost || row.included) s.priced++;
+      if (usesNone(row)) s.free++;
       if (tokens) s.counted++;
       if (ms) s.timed++;
       if (isAi(row)) s.ai++;
@@ -38,7 +64,7 @@
 
   function groups(rows, by, now) {
     const found = new Map();
-    const name = { model: r => modelOf(r) || 'No model named', task: taskOf, agent: P.agentName, day: r => P.eastern(r.created_at).day }[by];
+    const name = { model: r => usesNone(r) ? 'No AI used' : modelOf(r) || 'No model named', task: taskOf, agent: P.agentName, day: r => P.eastern(r.created_at).day }[by];
     if (by === 'day' && rows.length) {
       // A day without reports is part of the picture.
       const first = rows.map(name).sort()[0];
@@ -53,7 +79,7 @@
   function repeats(rows) {
     const out = [];
     for (const g of groups(rows, 'task')) {
-      if (g.key === 'Daily report' || P.writings.includes(g.key)) continue;
+      if (g.key === 'Daily report' || P.writings.includes(g.key) || g.rows[0].extra) continue;
       const list = g.rows.map(r => P.issues(r).filter(f => f.kind !== 'approval'));
       let best = null;
       for (const issue of list[0]) {
@@ -83,10 +109,10 @@
     } else if (budget && spent.projected > budget) {
       out.push({ level: 'high', title: `On pace for ${money(spent.projected)} against a ${money(budget)} budget`, text: 'Based on the cost reported so far this month.', by: 'task' });
     }
-    const unpriced = rows.filter(r => isAi(r) && !amount(r.cost));
+    const unpriced = rows.filter(r => isAi(r) && !amount(r.cost) && !r.included);
     if (unpriced.length) {
       out.push({ level: 'high', title: `Cost is missing for ${unpriced.length} of ${total.ai} AI runs`,
-        text: 'They used a model but reported no cost. Have the reporter send tokens and cost.', by: 'model', key: modelOf(unpriced[0]) || 'No model named' });
+        text: 'They used a model but reported no cost. Install the usage collector, or have the check send it.', by: 'model', key: modelOf(unpriced[0]) || 'No model named' });
     }
     for (const r of repeats(rows).slice(0, 2)) {
       out.push({ level: 'mid', title: `${r.task}: the same problem ${r.run} reports in a row`, text: r.text, by: 'task', key: r.task });
@@ -103,14 +129,14 @@
     }
     // Only the two that add the most money, so the list stays short enough to act on.
     out.push(...jumps.sort((a, b) => b.added - a.added).slice(0, 2));
-    const nameless = rows.filter(r => !isAi(r) && !isScript(r));
+    const nameless = rows.filter(r => !isAi(r) && !usesNone(r));
     if (nameless.length) {
-      out.push({ level: 'low', title: `${runs(nameless.length)} named no model`, text: 'Could be free scripts or untracked AI. Have each check say which.', by: 'model', key: 'No model named' });
+      out.push({ level: 'low', title: `${runs(nameless.length)} named no model`, text: 'Could be free scripts or untracked AI. Have each check send its model, or none.', by: 'model', key: 'No model named' });
     }
     return out;
   }
 
-  const api = { summarize, within, groups, repeats, month, decisions, mine, taskOf, flagged, isAi };
+  const api = { attach, summarize, within, groups, repeats, month, decisions, mine, taskOf, flagged, isAi };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MeterData = api;
 })(typeof window === 'undefined' ? globalThis : window);

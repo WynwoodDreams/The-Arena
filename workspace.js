@@ -117,7 +117,7 @@
     $('floor-job').textContent = index < 0 ? '' : jobs[index].title;
     $('floor-when').textContent = when;
     const tokens = Number(row?.token_usage);
-    $('terminal-source').textContent = !row ? '' : `Reported as ${row.agent}` + (row.model ? `, model ${row.model}` : '') + (tokens > 0 ? `, ${tokens.toLocaleString('en-US')} tokens` : '');
+    $('terminal-source').textContent = !row ? '' : `Reported as ${row.agent}` + (row.model === 'none' ? ', no AI used' : row.model ? `, model ${row.model}` : '') + (tokens > 0 ? `, ${tokens.toLocaleString('en-US')} tokens` : '');
     onShow?.(row || null);
   }
   function setAction(name,label) { $('floor-play').innerHTML = icon(name) + label; }

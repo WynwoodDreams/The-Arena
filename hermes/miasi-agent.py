@@ -141,7 +141,14 @@ def brief(now):
         .format(len(latest)) + RULES + json.dumps([{"check": k, "found": v} for k, v in latest.items()]))
 
 
+def tokens_in(usage):
+    """The total Hermes gives, or the sum of its parts when it gives none."""
+    parts = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+    return int(usage.get("total_tokens") or 0) or sum(int(usage.get(part) or 0) for part in parts)
+
+
 def ask(prompt):
+    """Returns the text, what it used, and what went wrong. A failed run still costs money, so its use is kept."""
     hermes = shutil.which("hermes") or "hermes"
     with tempfile.TemporaryDirectory() as folder:
         usage_file = os.path.join(folder, "usage.json")
@@ -152,11 +159,14 @@ def ask(prompt):
                 usage = json.load(handle)
         except (OSError, ValueError):
             usage = {}
-    total = usage.get("total_including_auxiliary") or usage
+    total = usage.get("total_including_auxiliary") or {}
+    used = (tokens_in(total) or tokens_in(usage), float(total.get("estimated_cost_usd") or usage.get("estimated_cost_usd") or 0),
+            usage.get("model") or MODEL)
     text = run.stdout.strip()
+    problem = None
     if run.returncode or usage.get("failed") or not text:
-        raise RuntimeError("the model run failed" + (": " + run.stderr.strip()[-200:] if run.stderr.strip() else ""))
-    return text, int(total.get("total_tokens") or 0), float(total.get("estimated_cost_usd") or 0), usage.get("model")
+        problem = "the model run failed" + (": " + run.stderr.strip()[-200:] if run.stderr.strip() else "")
+    return text, used, problem
 
 
 def main():
@@ -166,10 +176,13 @@ def main():
     if not task:
         sys.exit("Name this file miasi-story.py, miasi-writer.py or miasi-brief.py.")
     status = {"story": "Weekly story", "writer": "Build in public", "brief": "Morning brief"}[task.__name__]
-    text, tokens, cost, model = "", 0, 0.0, None
+    text, tokens, cost, model = "", 0, 0.0, "none"  # until the model is called
     try:
         status, prompt = task(datetime.datetime.now(datetime.timezone.utc))
-        text, tokens, cost, model = ask(prompt)
+        model = MODEL
+        text, (tokens, cost, model), problem = ask(prompt)
+        if problem:
+            raise RuntimeError(problem)
     except Skip as skip:
         text = "Nothing written: {}.".format(skip)
     except Exception as error:

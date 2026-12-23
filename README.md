@@ -19,7 +19,30 @@ Open /#meter after unlocking. It answers what the agents cost, where that goes a
 - **Figures:** cost, this month with a projection and an optional budget (kept in this browser), tokens, reports, problems and average run time. A figure no report carried reads **Not reported**, never zero.
 - **Waves:** choose what they measure (cost, tokens, reports, problems, run time) and what each wave is (model, task, day, and agent once there is more than one). Select a wave for its latest reports; **View as a table** has the same numbers.
 - **Worth a decision** (`meter-data.js`): spending over or on pace to pass the budget, AI runs with no cost, the same problem three or more reports in a row, a task costing over 1.5 times more per run than the week before, and runs that named no model. Selecting one shows the waves behind it.
-- **Not covered:** talking to Knox (Anthropic) and his voice (ElevenLabs) are billed separately and are not logged here.
+- **Chat with Knox:** each answer adds its tokens, its cost at Anthropic's list price (`PRICE` in `lib/knox-chat.js`) and its time. What was said is not stored.
+- **Not covered:** Knox's voice. ElevenLabs bills by character on its own plan.
+
+#### What every run should send
+
+`POST /api/activity/report` takes `agent`, `status`, `task` and these:
+
+| Field | Send |
+|---|---|
+| `model` | The model used, or `"none"` for a script that used no AI |
+| `tokenUsage`, `cost` | Totals for the run, cost in dollars. 0 when `model` is `"none"` |
+| `executionTimeMs` | How long the run took |
+
+An incomplete report is still saved. The response lists what it lacked, for example `{"success":true,"missing":["model"]}`.
+
+A check that Hermes itself writes cannot count its own tokens while it is still running. `hermes/miasi-usage.py` reads them afterwards from Hermes's own session database (read only, cron sessions only) and posts the model, tokens, cost and time to `POST /api/activity/meter`. Run it on a schedule with no agent. The Meter joins each session to its report. `hermes/patch-model.py` adds `"model": "none"` to the existing check scripts that use no AI.
+
+Install on the Hermes machine, once this version of the Arena is live:
+
+```bash
+cd /data/scripts && for f in miasi-usage patch-model; do curl -fsSLO https://raw.githubusercontent.com/WynwoodDreams/The-Arena/main/hermes/$f.py; done
+python3 miasi-usage.py --dry-run
+hermes cron create "every 1h" --name "Arena usage" --script miasi-usage.py --no-agent --deliver local
+```
 
 Hermes snapshot shows cumulative session counts, input and output tokens, and supported configured limits.
 
