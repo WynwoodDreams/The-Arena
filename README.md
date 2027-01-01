@@ -34,7 +34,7 @@ Open /#meter after unlocking. It answers what the agents cost, where that goes a
 
 An incomplete report is still saved. The response lists what it lacked, for example `{"success":true,"missing":["model"]}`.
 
-A check that Hermes itself writes cannot count its own tokens while it is still running. `hermes/miasi-usage.py` reads them afterwards from Hermes's own session database (read only, cron sessions only) and posts the model, tokens, cost and time to `POST /api/activity/meter`. Run it on a schedule with no agent. The Meter joins each session to its report. `hermes/patch-model.py` adds `"model": "none"` to the existing check scripts that use no AI.
+A check that Hermes itself writes cannot count its own tokens while it is still running. `hermes/miasi-usage.py` reads them afterwards from Hermes's own session database (read only, its scheduled sessions only, whether Hermes tags them `cron` or `oneshot`) and posts the model, tokens, cost and time to `POST /api/activity/meter`. Run it on a schedule with no agent. The Meter joins each session to its report. `hermes/patch-model.py` adds `"model": "none"` to the existing check scripts that use no AI.
 
 Install on the Hermes machine, once this version of the Arena is live:
 
