@@ -2,7 +2,12 @@
 """Sends the Arena what each scheduled Hermes session used. No AI model, no dependencies, no secrets in this file.
 
 Hermes counts model, tokens and cost for every session in its own database. This reads finished
-cron sessions from there, read only, and posts those figures. It never reads or sends messages.
+scheduled sessions from there, read only, and posts those figures. It never reads or sends messages.
+
+Hermes tags a session by how it was started. Sessions it scheduled itself are "cron"; a script
+that shells out to "hermes ... -z" the way the writing tasks do is tagged "oneshot" instead, even
+on a schedule. Both count as scheduled work. "cli", "local" and "webui" are a person typing at
+Hermes directly and are left out, so personal chats never show up as Arena spending.
 
 Run it on a schedule. It remembers what it sent. Add --dry-run to print without posting.
 """
@@ -36,7 +41,7 @@ def finished(path, since):
         return [dict(row) for row in db.execute(
             "SELECT id, title, model, started_at, ended_at, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,"
             " estimated_cost_usd, actual_cost_usd, cost_status FROM sessions"
-            " WHERE source = 'cron' AND ended_at IS NOT NULL AND ended_at >= ? ORDER BY ended_at", (since,))]
+            " WHERE source IN ('cron', 'oneshot') AND ended_at IS NOT NULL AND ended_at >= ? ORDER BY ended_at", (since,))]
 
 
 def figures(row):
